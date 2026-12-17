@@ -1,0 +1,7 @@
+{
+  "name": "am-skills",
+  "displayName": "AM Skills",
+  "version": "1.1.0",
+  "description": "Reusable browser-first web automation, developer documentation, and official GSPE IoT documentation skills (UM-001, PC-001, ID-001).",
+  "license": "MIT"
+}
