@@ -1,6 +1,6 @@
 # `dev-docs` (`am-skills:dev-docs`)
 
-Automated documentation generator for software features and full systems. Combines source code analysis with live browser inspection (`chrome-devtools` MCP) to produce structured **Markdown + PDF** documentation complete with **screenshots, Mermaid flow diagrams, API specs, and data schemas**.
+Automated documentation generator for **any software feature or full system**. Combines source code analysis with live browser inspection (`chrome-devtools` MCP) to produce structured **Markdown + PDF** documentation complete with **verified screenshots, Mermaid flow diagrams, API specs, and data schemas**.
 
 ## Prerequisites
 
@@ -15,7 +15,7 @@ Automatically detects `docs/` or `documentation/` at the project root (creates `
 ```text
 docs/
   <feature-slug>/          # or system-overview/
-    <feature-slug>.md
+    <feature-slug>.md      # or _ID.md + _EN.md for dual language
     <feature-slug>.pdf
     assets/
       01-overview.png
@@ -24,14 +24,13 @@ docs/
 
 ## Standalone PDF Converter
 
-You can also run the bundled Markdown-to-PDF script directly (generates a blue-themed PDF with cover page, custom header/footer, and clean typography):
-
 ```bash
 python3 skills/dev-docs/scripts/md_to_pdf.py path/to/doc.md \
+  --lang en \
   --subtitle "System Architecture & API Guide" \
   --author "Engineering Team" \
   --header "MyApp Docs" \
   --footer "Confidential - Internal Use"
 ```
 
-Or define `title`, `subtitle`, `author`, `version`, `header`, `footer`, or `cover: false` in YAML frontmatter at the top of your `.md` file.
+Or define `lang`, `title`, `subtitle`, `author`, `version`, `header`, `footer`, `logo`, or `cover: false` in YAML frontmatter at the top of your `.md` file.

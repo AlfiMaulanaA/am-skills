@@ -9,7 +9,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PLUGIN_NAME="am-skills"
-SKILLS=("web-quiz-assistant" "dev-docs" "iot-product-manual" "iot-product-protocol" "iot-product-device")
+SKILLS=("web-quiz-assistant" "dev-docs" "iot-product-manual" "iot-product-protocol" "iot-product-device" "iot-product-video-demo")
 
 MODE="symlink"
 CHECK_ONLY=false
@@ -87,7 +87,7 @@ if [[ "$MODE" == "copy" ]]; then
 else
   ln -sfn "$SCRIPT_DIR" "$PLUGIN_DEST"
 fi
-echo "[PLUGIN INSTALLED] $PLUGIN_DEST (provides am-skills:dev-docs, am-skills:web-quiz-assistant, am-skills:iot-product-manual, am-skills:iot-product-protocol, am-skills:iot-product-device)"
+echo "[PLUGIN INSTALLED] $PLUGIN_DEST (provides am-skills:dev-docs, am-skills:web-quiz-assistant, am-skills:iot-product-manual, am-skills:iot-product-protocol, am-skills:iot-product-device, am-skills:iot-product-video-demo)"
 
 # 2. Clean up legacy/flat symlinks so Antigravity loads skills via the plugin namespace (am-skills:*)
 for legacy in \

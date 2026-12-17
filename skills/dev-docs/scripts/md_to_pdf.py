@@ -1,17 +1,20 @@
 #!/usr/bin/env python3
 """
 Zero-dependency Markdown to PDF converter using Python stdlib + headless Chrome.
-Features:
-  - Dedicated blue-themed Cover Page (@page :first)
-  - Custom Header & Footer via CSS @page margin boxes (no Chrome file:// URLs)
-  - Modern blue typography, styled tables, dark code blocks, and Mermaid diagrams
-  - Supports YAML frontmatter or CLI flags for title, subtitle, author, version, header, footer
+Designed for general software & developer documentation:
+  - Dedicated clean Cover Page (@page :first) with optional custom logo
+  - Seamless running header via HTML <thead> (repeats on pages 2..N)
+  - Custom footer with Page X of Y / Halaman X dari Y
+  - Balanced neutral slate styling with subtle blue accents
+  - Supports Mermaid diagrams, tables, code blocks, callouts, and relative images
+  - Supports Indonesian (id) and English (en) via frontmatter `lang` or `--lang`
 
 Usage:
-    python3 md_to_pdf.py <input.md> [output.pdf] [--header "..."] [--footer "..."] [--no-cover]
+    python3 md_to_pdf.py <input.md> [output.pdf] [--lang en|id] [--header "..."] [--footer "..."] [--logo logo.png]
 """
 
 import argparse
+import base64
 import html
 import re
 import shutil
@@ -33,7 +36,6 @@ def find_chrome() -> str:
 
 
 def parse_frontmatter(md_text: str) -> tuple[dict, str]:
-    """Extract optional YAML-like key: value frontmatter from the top of Markdown."""
     meta = {}
     lines = md_text.splitlines()
     if len(lines) >= 3 and lines[0].strip() == "---":
@@ -52,7 +54,6 @@ def parse_frontmatter(md_text: str) -> tuple[dict, str]:
 
 
 def extract_first_h1(md_text: str) -> tuple[str | None, str]:
-    """Return (first_h1_title, md_without_first_h1) if the first heading is H1."""
     lines = md_text.splitlines()
     for idx, line in enumerate(lines):
         if not line.strip():
@@ -67,7 +68,6 @@ def extract_first_h1(md_text: str) -> tuple[str | None, str]:
 
 def inline_format(text: str, base_dir: Path) -> str:
     escaped = html.escape(text, quote=False)
-
     code_spans = []
 
     def _save_code(match):
@@ -80,21 +80,18 @@ def inline_format(text: str, base_dir: Path) -> str:
         alt = match.group(1)
         src = match.group(2).strip()
         if not re.match(r"^(https?://|data:|file://)", src):
-            abs_path = (base_dir / src).resolve()
-            src = abs_path.as_uri()
+            src = (base_dir / src).resolve().as_uri()
         return (
             f'<figure><img src="{html.escape(src)}" alt="{html.escape(alt)}" />'
             f"<figcaption>{alt}</figcaption></figure>"
         )
 
     escaped = re.sub(r"!\[([^\]]*)\]\(([^)]+)\)", _replace_img, escaped)
-
     escaped = re.sub(
         r"\[([^\]]+)\]\(([^)]+)\)",
         lambda m: f'<a href="{html.escape(m.group(2).strip())}">{m.group(1)}</a>',
         escaped,
     )
-
     escaped = re.sub(r"\*\*([^*]+)\*\*", r"<strong>\1</strong>", escaped)
     escaped = re.sub(r"\*([^*]+)\*", r"<em>\1</em>", escaped)
 
@@ -112,6 +109,11 @@ def md_to_html_body(md_text: str, base_dir: Path) -> tuple[str, bool]:
 
     while i < len(lines):
         line = lines[i]
+
+        if line.strip() in ("<!-- pagebreak -->", "\\newpage"):
+            out.append('<div class="page-break"></div>')
+            i += 1
+            continue
 
         fence_match = re.match(r"^```(\w*)\s*$", line)
         if fence_match:
@@ -197,6 +199,7 @@ def md_to_html_body(md_text: str, base_dir: Path) -> tuple[str, bool]:
         while (
             i < len(lines)
             and lines[i].strip()
+            and lines[i].strip() not in ("<!-- pagebreak -->", "\\newpage")
             and not re.match(r"^(#{1,6}\s|```|---+\s*$|\s*[-*+]\s+|\s*\d+\.\s+|\s*>)", lines[i])
         ):
             para_lines.append(lines[i].strip())
@@ -210,18 +213,37 @@ def css_escape(text: str) -> str:
     return text.replace("\\", "\\\\").replace('"', '\\"')
 
 
+def image_data_uri(img_path: Path | None) -> str:
+    if not img_path or not img_path.exists():
+        return ""
+    ext = img_path.suffix.lower().lstrip(".")
+    mime = "image/svg+xml" if ext == "svg" else f"image/{'jpeg' if ext in ('jpg', 'jpeg') else ext}"
+    b64 = base64.b64encode(img_path.read_bytes()).decode("ascii")
+    return f"data:{mime};base64,{b64}"
+
+
 def build_html(
     title: str,
     subtitle: str,
     author: str,
     version: str,
     doc_date: str,
+    badge: str,
     header_text: str,
     footer_text: str,
+    logo_uri: str,
     show_cover: bool,
     body: str,
     has_mermaid: bool,
+    lang: str = "en",
 ) -> str:
+    is_id = lang.lower().startswith("id")
+    page_label = "Halaman" if is_id else "Page"
+    of_label = "dari" if is_id else "of"
+    lbl_author = "Penyusun" if is_id else "Author"
+    lbl_version = "Versi" if is_id else "Version"
+    lbl_date = "Tanggal" if is_id else "Date"
+
     mermaid_script = ""
     if has_mermaid:
         mermaid_script = """
@@ -249,26 +271,26 @@ def build_html(
         first_page_css = """
   @page :first {
     margin: 0;
-    @top-left { content: none; }
-    @top-right { content: none; }
-    @bottom-left { content: none; }
-    @bottom-right { content: none; }
+    @bottom-left { content: none; border: none; }
+    @bottom-right { content: none; border: none; }
   }"""
+        logo_cover = f'<img class="cover-logo" src="{logo_uri}" alt="Logo" />' if logo_uri else ""
+        subtitle_html = f'<p class="cover-subtitle">{html.escape(subtitle)}</p>' if subtitle else ""
         meta_rows = []
         if author:
-            meta_rows.append(f'<div class="meta-item"><span class="meta-label">Author</span><span class="meta-val">{html.escape(author)}</span></div>')
+            meta_rows.append(f'<div class="meta-item"><span class="meta-label">{lbl_author}</span><span class="meta-val">{html.escape(author)}</span></div>')
         if version:
-            meta_rows.append(f'<div class="meta-item"><span class="meta-label">Version</span><span class="meta-val">{html.escape(version)}</span></div>')
+            meta_rows.append(f'<div class="meta-item"><span class="meta-label">{lbl_version}</span><span class="meta-val">{html.escape(version)}</span></div>')
         if doc_date:
-            meta_rows.append(f'<div class="meta-item"><span class="meta-label">Date</span><span class="meta-val">{html.escape(doc_date)}</span></div>')
+            meta_rows.append(f'<div class="meta-item"><span class="meta-label">{lbl_date}</span><span class="meta-val">{html.escape(doc_date)}</span></div>')
         meta_grid = f'<div class="cover-meta">{"".join(meta_rows)}</div>' if meta_rows else ""
 
-        subtitle_html = f'<p class="cover-subtitle">{html.escape(subtitle)}</p>' if subtitle else ""
         cover_html = f"""
 <section class="cover-page">
   <div class="cover-top-bar"></div>
   <div class="cover-inner">
-    <div class="cover-badge">TECHNICAL DOCUMENTATION</div>
+    {logo_cover}
+    <div class="cover-badge">{html.escape(badge)}</div>
     <h1 class="cover-title">{html.escape(title)}</h1>
     {subtitle_html}
     <div class="cover-divider"></div>
@@ -279,8 +301,10 @@ def build_html(
   </div>
 </section>"""
 
+    logo_hdr = f'<td class="rh-logo"><img src="{logo_uri}" alt="Logo" /></td>' if logo_uri else ""
+
     return f"""<!DOCTYPE html>
-<html lang="en">
+<html lang="{'id' if is_id else 'en'}">
 <head>
 <meta charset="utf-8" />
 <title>{html.escape(title)}</title>
@@ -290,42 +314,24 @@ def build_html(
 <style>
   @page {{
     size: A4;
-    margin: 22mm 16mm 20mm 16mm;
-    @top-left {{
-      content: "{css_escape(header_text)}";
-      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-      font-size: 8.5pt;
-      font-weight: 600;
-      color: #334155;
-      border-bottom: 1px solid #e2e8f0;
-      padding-bottom: 4px;
-      margin-bottom: 8px;
-    }}
-    @top-right {{
-      content: "{css_escape(version)}";
-      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-      font-size: 8pt;
-      color: #64748b;
-      border-bottom: 1px solid #e2e8f0;
-      padding-bottom: 4px;
-      margin-bottom: 8px;
-    }}
+    margin: 14mm 16mm 18mm 16mm;
     @bottom-left {{
       content: "{css_escape(footer_text)}";
       font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
       font-size: 8pt;
       color: #64748b;
       border-top: 1px solid #e2e8f0;
-      padding-top: 4px;
+      padding-top: 2.5mm;
     }}
     @bottom-right {{
-      content: "Page " counter(page) " of " counter(pages);
+      content: "{css_escape(page_label)} " counter(page) " {css_escape(of_label)} " counter(pages);
+      white-space: nowrap;
       font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
       font-size: 8pt;
       font-weight: 600;
       color: #2563eb;
       border-top: 1px solid #e2e8f0;
-      padding-top: 4px;
+      padding-top: 2.5mm;
     }}
   }}
   {first_page_css}
@@ -334,7 +340,7 @@ def build_html(
   body {{
     font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     font-size: 10pt;
-    line-height: 1.6;
+    line-height: 1.58;
     color: #1e293b;
     margin: 0;
   }}
@@ -347,16 +353,13 @@ def build_html(
     justify-content: space-between;
     background: #ffffff;
     page-break-after: always;
-    position: relative;
   }}
   .cover-top-bar {{
     height: 6px;
     background: linear-gradient(90deg, #1e3a8a 0%, #2563eb 60%, #38bdf8 100%);
   }}
-  .cover-inner {{
-    padding: 52mm 22mm 20mm 22mm;
-    flex: 1;
-  }}
+  .cover-inner {{ padding: 48mm 22mm 20mm 22mm; flex: 1; }}
+  .cover-logo {{ height: 52px; width: auto; display: block; margin-bottom: 18px; }}
   .cover-badge {{
     display: inline-block;
     background: #eff6ff;
@@ -364,13 +367,13 @@ def build_html(
     border: 1px solid #bfdbfe;
     font-size: 8pt;
     font-weight: 700;
-    letter-spacing: 0.1em;
+    letter-spacing: 0.08em;
     padding: 4px 11px;
     border-radius: 999px;
-    margin-bottom: 18px;
+    margin-bottom: 16px;
   }}
   .cover-title {{
-    font-size: 28pt;
+    font-size: 27pt;
     font-weight: 800;
     line-height: 1.18;
     color: #0f172a;
@@ -378,19 +381,8 @@ def build_html(
     border: none;
     padding: 0;
   }}
-  .cover-subtitle {{
-    font-size: 12.5pt;
-    color: #475569;
-    margin: 0 0 24px 0;
-    max-width: 88%;
-  }}
-  .cover-divider {{
-    width: 56px;
-    height: 3.5px;
-    background: #2563eb;
-    border-radius: 2px;
-    margin: 20px 0 28px 0;
-  }}
+  .cover-subtitle {{ font-size: 12pt; color: #475569; margin: 0 0 22px 0; max-width: 88%; }}
+  .cover-divider {{ width: 56px; height: 3.5px; background: #2563eb; border-radius: 2px; margin: 18px 0 26px 0; }}
   .cover-meta {{
     display: table;
     width: 100%;
@@ -400,64 +392,32 @@ def build_html(
     border-radius: 6px;
     padding: 14px 18px;
   }}
-  .meta-item {{
-    display: table-cell;
-    padding-right: 16px;
-  }}
-  .meta-label {{
-    display: block;
-    font-size: 7.5pt;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    color: #64748b;
-  }}
-  .meta-val {{
-    display: block;
-    font-size: 10pt;
-    font-weight: 600;
-    color: #0f172a;
-    margin-top: 2px;
-  }}
-  .cover-footer-bar {{
-    padding: 14px 22mm;
-    background: #f8fafc;
-    border-top: 1px solid #e2e8f0;
-    color: #64748b;
-    font-size: 8.5pt;
-    font-weight: 500;
-  }}
+  .meta-item {{ display: table-cell; padding-right: 16px; }}
+  .meta-label {{ display: block; font-size: 7.5pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #64748b; }}
+  .meta-val {{ display: block; font-size: 10pt; font-weight: 600; color: #0f172a; margin-top: 2px; }}
+  .cover-footer-bar {{ padding: 14px 22mm; background: #f8fafc; border-top: 1px solid #e2e8f0; color: #64748b; font-size: 8.5pt; font-weight: 500; }}
 
-  /* Content Headings & Text */
-  h1 {{
-    font-size: 18pt;
-    font-weight: 800;
-    color: #0f172a;
-    border-bottom: 2px solid #2563eb;
-    padding-bottom: 6px;
-    margin: 0 0 12px 0;
-  }}
-  h2 {{
-    font-size: 13.5pt;
-    font-weight: 700;
-    color: #0f172a;
-    border-bottom: 1px solid #e2e8f0;
-    padding-bottom: 4px;
-    margin: 22px 0 10px 0;
-    page-break-after: avoid;
-  }}
-  h3 {{
-    font-size: 11pt;
-    font-weight: 700;
-    color: #1e293b;
-    margin: 16px 0 6px 0;
-    page-break-after: avoid;
-  }}
-  p, ul, ol {{ margin: 8px 0; }}
+  /* Seamless running header via HTML <thead> */
+  table.doc-shell {{ width: 100%; border-collapse: collapse; margin: 0; }}
+  table.doc-shell > thead {{ display: table-header-group; }}
+  table.doc-shell > thead > tr > td.shell-head-cell {{ border: none; padding: 0 0 6mm 0; background: transparent; }}
+  table.doc-shell > tbody > tr > td.shell-body-cell {{ border: none; padding: 0; }}
+  table.running-header {{ width: 100%; border-collapse: collapse; margin: 0; }}
+  table.running-header td {{ border: none; border-bottom: 1.5px solid #e2e8f0; padding: 0 0 4px 0; vertical-align: middle; background: transparent; }}
+  table.running-header td.rh-logo {{ width: 32px; padding-right: 8px; }}
+  table.running-header td.rh-logo img {{ height: 22px; width: auto; display: block; }}
+  table.running-header td.rh-left {{ font-size: 8.5pt; font-weight: 600; color: #334155; text-align: left; }}
+  table.running-header td.rh-right {{ font-size: 8pt; color: #64748b; text-align: right; white-space: nowrap; }}
+
+  /* Content */
+  .page-break {{ page-break-before: always; }}
+  h1 {{ font-size: 18pt; font-weight: 800; color: #0f172a; border-bottom: 2px solid #2563eb; padding-bottom: 6px; margin: 0 0 12px 0; }}
+  h2 {{ font-size: 13.5pt; font-weight: 700; color: #0f172a; border-bottom: 1px solid #e2e8f0; padding-bottom: 4px; margin: 20px 0 8px 0; page-break-after: avoid; }}
+  h3 {{ font-size: 11pt; font-weight: 700; color: #1e293b; margin: 14px 0 6px 0; page-break-after: avoid; }}
+  p, ul, ol {{ margin: 7px 0; }}
   li {{ margin: 3px 0; }}
   a {{ color: #2563eb; text-decoration: none; }}
 
-  /* Inline & Block Code */
   code {{
     font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     font-size: 8.5pt;
@@ -473,46 +433,38 @@ def build_html(
     border: 1px solid #e2e8f0;
     border-left: 3px solid #2563eb;
     border-radius: 6px;
-    padding: 11px 14px;
+    padding: 10px 13px;
     overflow-x: auto;
     white-space: pre-wrap;
     word-break: break-word;
     page-break-inside: avoid;
   }}
-  pre code {{
-    background: transparent;
-    color: #1e293b;
-    border: none;
-    padding: 0;
-    font-size: 8.5pt;
-  }}
+  pre code {{ background: transparent; color: #1e293b; border: none; padding: 0; font-size: 8.5pt; }}
 
-  /* Tables */
-  table {{
+  table.content-table, main.content table {{
     width: 100%;
     border-collapse: collapse;
-    margin: 12px 0;
+    margin: 10px 0 14px 0;
     font-size: 9pt;
-    page-break-inside: avoid;
   }}
-  th, td {{
+  main.content thead {{ display: table-header-group; }}
+  main.content tr {{ page-break-inside: avoid; }}
+  main.content th, main.content td {{
     border: 1px solid #e2e8f0;
-    padding: 7px 9px;
+    padding: 6px 8px;
     text-align: left;
     vertical-align: top;
-    word-break: break-word;
+    word-break: normal;
+    overflow-wrap: break-word;
   }}
-  th {{
+  main.content th {{
     background: #f1f5f9;
     color: #0f172a;
     font-weight: 700;
     border-bottom: 2px solid #2563eb;
   }}
-  tbody tr:nth-child(even) {{
-    background: #fafbfc;
-  }}
+  main.content tbody tr:nth-child(even) {{ background: #fafbfc; }}
 
-  /* Callouts & Figures */
   blockquote {{
     border-left: 3px solid #2563eb;
     background: #f8fafc;
@@ -520,41 +472,41 @@ def build_html(
     padding: 8px 12px;
     border-radius: 0 6px 6px 0;
     color: #334155;
-  }}
-  figure {{
-    margin: 14px 0;
-    text-align: center;
     page-break-inside: avoid;
   }}
-  figure img {{
-    max-width: 100%;
-    max-height: 440px;
-    border: 1px solid #e2e8f0;
-    border-radius: 6px;
-    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
-  }}
-  figcaption {{
-    font-size: 8.5pt;
-    color: #64748b;
-    margin-top: 5px;
-  }}
-  .mermaid {{
-    margin: 14px 0;
-    padding: 10px;
-    background: #ffffff;
-    border: 1px solid #e2e8f0;
-    border-radius: 6px;
-    text-align: center;
-    page-break-inside: avoid;
-  }}
-  hr {{ border: none; border-top: 1px solid #e2e8f0; margin: 18px 0; }}
+  figure {{ margin: 12px 0; text-align: center; page-break-inside: avoid; }}
+  figure img {{ max-width: 100%; max-height: 430px; border: 1px solid #e2e8f0; border-radius: 6px; box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06); }}
+  figcaption {{ font-size: 8.5pt; color: #64748b; margin-top: 4px; }}
+  .mermaid {{ margin: 12px 0; padding: 10px; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 6px; text-align: center; page-break-inside: avoid; }}
+  hr {{ border: none; border-top: 1px solid #e2e8f0; margin: 16px 0; }}
 </style>
 </head>
 <body>
 {cover_html}
-<main class="content">
+<table class="doc-shell">
+  <thead>
+    <tr>
+      <td class="shell-head-cell">
+        <table class="running-header">
+          <tr>
+            {logo_hdr}
+            <td class="rh-left">{html.escape(header_text)}</td>
+            <td class="rh-right">{html.escape(version)}</td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td class="shell-body-cell">
+        <main class="content">
 {body}
-</main>
+        </main>
+      </td>
+    </tr>
+  </tbody>
+</table>
 {mermaid_script}
 </body>
 </html>
@@ -567,16 +519,23 @@ def convert(md_path: Path, pdf_path: Path, args: argparse.Namespace) -> None:
     meta, md_no_fm = parse_frontmatter(raw_md)
     h1_title, md_body = extract_first_h1(md_no_fm)
 
+    lang = (args.lang or meta.get("lang") or "en").lower()
+    is_id = lang.startswith("id")
+
     title = args.title or meta.get("title") or h1_title or md_path.stem.replace("-", " ").title()
     subtitle = args.subtitle or meta.get("subtitle") or ""
     author = args.author or meta.get("author") or "Engineering Team"
     version = args.version or meta.get("version") or "v1.0"
     doc_date = meta.get("date") or date.today().isoformat()
+    badge = meta.get("badge") or ("DOKUMENTASI PERANGKAT LUNAK" if is_id else "SOFTWARE DOCUMENTATION")
     header_text = args.header or meta.get("header") or title
-    footer_text = args.footer or meta.get("footer") or "Developer Documentation"
+    footer_text = args.footer or meta.get("footer") or ("Dokumentasi Teknis" if is_id else "Technical Documentation")
     show_cover = not args.no_cover and meta.get("cover", "true").lower() != "false"
 
-    # Keep H1 inside content only if cover page is disabled
+    logo_arg = args.logo or meta.get("logo")
+    logo_path = (md_path.parent / logo_arg).resolve() if (logo_arg and not Path(logo_arg).is_absolute()) else (Path(logo_arg) if logo_arg else None)
+    logo_uri = image_data_uri(logo_path)
+
     content_md = md_body if show_cover else md_no_fm
     body, has_mermaid = md_to_html_body(content_md, md_path.parent)
     html_str = build_html(
@@ -585,11 +544,14 @@ def convert(md_path: Path, pdf_path: Path, args: argparse.Namespace) -> None:
         author=author,
         version=version,
         doc_date=doc_date,
+        badge=badge,
         header_text=header_text,
         footer_text=footer_text,
+        logo_uri=logo_uri,
         show_cover=show_cover,
         body=body,
         has_mermaid=has_mermaid,
+        lang=lang,
     )
 
     with tempfile.NamedTemporaryFile("w", suffix=".html", delete=False, encoding="utf-8") as tmp:
@@ -617,7 +579,7 @@ def convert(md_path: Path, pdf_path: Path, args: argparse.Namespace) -> None:
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Convert Markdown to styled blue PDF with cover page.")
+    parser = argparse.ArgumentParser(description="Convert Markdown to clean PDF with cover page and running header.")
     parser.add_argument("input_md", help="Path to input Markdown file")
     parser.add_argument("output_pdf", nargs="?", help="Optional output PDF path")
     parser.add_argument("--title", help="Cover title override")
@@ -626,6 +588,8 @@ def main():
     parser.add_argument("--version", help="Cover & header version label")
     parser.add_argument("--header", help="Custom header text on content pages")
     parser.add_argument("--footer", help="Custom footer text on content pages")
+    parser.add_argument("--logo", help="Optional path to custom logo image")
+    parser.add_argument("--lang", choices=["id", "en"], help="Document language (id or en)")
     parser.add_argument("--no-cover", action="store_true", help="Disable the cover page")
     args = parser.parse_args()
 
