@@ -1,48 +1,53 @@
-# `web-quiz-assistant`
+# `web-quiz-assistant` (`/am-skills:web-quiz-assistant`)
 
-A generic, browser-first Agent Skill for inspecting any website or LMS portal, handling diverse authentication flows safely, analyzing page/API structure, and assisting with quizzes or assignments under explicit user confirmation.
+A generic, browser-first, human-in-the-loop Agent Skill for inspecting any website or LMS portal, adapting safely to diverse authentication flows, analyzing DOM and network APIs in read-only mode, and assisting with quizzes, exams, or interactive forms under explicit user confirmation.
+
+---
+
+## Features
+
+- **Preflight MCP Guardrail**: Verifies `chrome-devtools` MCP availability before starting and stops immediately with exact setup instructions if missing.
+- **Safe Diverse Authentication**: Handles standard form login and pauses cleanly for human intervention on SSO, OAuth, 2FA/OTP, or CAPTCHA/anti-bot gates (never bypasses CAPTCHAs or access controls; keeps credentials in session memory only).
+- **Read-Only Reconnaissance First**: Inspects both DOM (`take_snapshot`) and network requests (`list_network_requests`, `get_network_request`) to detect quizzes, deadlines, attempt limits, timers, anti-cheat/blur flags, and REST/GraphQL vs SSR HTML architecture before touching anything.
+- **3 Flexible Execution Methods**:
+  - **Method A — Draft Only**: Outputs proposed answers in chat with zero browser mutations.
+  - **Method B — Browser UI Assist**: Fills answers page-by-page in the visible browser UI, checks client-side validation, and pauses before final Submit.
+  - **Method C — Session API / Scripted**: Uses discovered endpoints only when viable and explicitly selected by the user.
+- **Natural Essay Writing & Multi-Page Handling**: Writes open-ended responses in natural, direct human prose (no AI clichés or markdown inside plain textboxes), navigates paginated forms (`Next`/`Previous`), and **never clicks final Submit / Finish / Turn In without explicit user confirmation**.
+
+---
+
+## Workflow
+
+1. **Collect Input**: Ask for Target URL and Account / Auth Method if not already provided.
+2. **Open & Authenticate**: Open the page via `chrome-devtools` MCP, log in or pause for SSO/2FA/CAPTCHA.
+3. **Analyze (Read-Only)**: Map DOM structure, available items/deadlines/timers, and network APIs without mutating state or starting timed attempts unprompted.
+4. **Confirm Plan**: Present findings and ask **what** to work on and **which method** (A / B / C) to use.
+5. **Execute with Guardrails**: Draft or fill answers, verify client-side validation, summarize results, and pause for explicit confirmation before final submission.
+
+---
+
+## Usage Examples
+
+```text
+/am-skills:web-quiz-assistant cek tugas dan kuis aktif di https://lms.example.ac.id lalu tampilkan ringkasannya dulu
+```
+
+```text
+/am-skills:web-quiz-assistant bantu isi form evaluasi di https://portal.example.com dengan metode Browser UI Assist, jangan klik submit sebelum saya konfirmasi
+```
+
+---
 
 ## Prerequisites
 
-To run this skill on your desktop, you need:
-1. **Node.js (v18+)** and `npx`
-2. **Google Chrome** or **Chromium** installed on your machine
-3. **`chrome-devtools` MCP server** enabled in your AI client (Antigravity, Claude Code, Gemini CLI, etc.):
+- **Node.js (v18+)** and `npx`
+- **Google Chrome** or **Chromium**
+- **`chrome-devtools` MCP server** enabled in your AI client (`npx -y chrome-devtools-mcp@latest`)
 
-```json
-{
-  "mcpServers": {
-    "chrome-devtools": {
-      "command": "npx",
-      "args": ["-y", "chrome-devtools-mcp@latest"]
-    }
-  }
-}
-```
+---
 
-## Quick Install
+## Skill Files
 
-From the repository root (`am-skills`), run:
-
-```bash
-# Check prerequisites and install skill into your local skills directories
-bash install.sh
-
-# Or only check prerequisites
-bash install.sh --check
-```
-
-After installing, **start a new session or restart your CLI/IDE** so `/web-quiz-assistant` appears in the slash-command list.
-
-## Workflow Overview
-
-1. **Ask for Target & Auth**: Requests the website URL and account/login method before opening anything.
-2. **Open & Authenticate**: Opens the URL via browser tools (`chrome-devtools`), pausing for the user whenever SSO, 2FA, or CAPTCHA appears.
-3. **Analyze First**: Inspects DOM structure, available quizzes/tasks, constraints (timers/attempts), and network/API calls in read-only mode.
-4. **Confirm Task & Method**: Reports findings and asks **what** to work on and **which method** to use (Draft Only, Browser UI Assist, or Session API).
-5. **Execute Safely**: Fills or drafts answers and always asks for confirmation before final submission.
-
-## Structure
-
-- `SKILL.md` — Core gated workflow, preflight check, and safety rules.
-- `references/analysis-and-methods.md` — Auth pattern matrix, read-only reconnaissance checklist, and execution method comparison.
+- [SKILL.md](./SKILL.md) — 5-phase gated workflow, preflight check, credential hygiene, and red-flag rules.
+- [references/analysis-and-methods.md](./references/analysis-and-methods.md) — Auth pattern matrix, read-only reconnaissance checklist, and Method A/B/C comparison.

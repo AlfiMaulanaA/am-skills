@@ -1,0 +1,79 @@
+{
+  "schema_version": "1.0",
+  "company": "PT Graha Sumber Prima Elektronik",
+  "company_short": "PT GSPE",
+  "doc_prefix": "GSPE",
+  "doc_type_code": "PCB",
+  "default_paper": "A4",
+  "default_revision": "Rev. 00",
+  "default_designer": "Hardware & IoT Engineering Team — PT GSPE",
+  "default_checker": "Lead Hardware Engineer",
+  "default_approver": "Engineering Manager — PT GSPE",
+  "drawing_sheet": "",
+  "title_block_comments": {
+    "1": "Doc No: {doc_no}",
+    "2": "Product: {product} | Designed By: {designer}",
+    "3": "Checked By: {checker} | Approved By: {approver}",
+    "4": "CONFIDENTIAL — PT Graha Sumber Prima Elektronik (GSPE)"
+  },
+  "silkscreen_stamp_template": "PT GSPE | {product} | {doc_no} {rev}",
+  "pcb_watermark": {
+    "logo_mode": "extracted_image_polygons",
+    "logo_polygons_file": "assets/gspe-logo-polygons.json",
+    "company_text": "PT GRAHA SUMBER PRIMA ELEKTRONIK",
+    "default_layer": "F.SilkS",
+    "default_position": "bottom",
+    "margin_mm": 3.2,
+    "logo_height_mm": 3.8,
+    "logo_poly_stroke_mm": 0.04,
+    "gap_mm": 0.9,
+    "project_text_size_mm": 0.95,
+    "project_text_thickness_mm": 0.17,
+    "company_text_size_mm": 0.8,
+    "company_text_thickness_mm": 0.14
+  },
+  "design_rules": {
+    "status": "default_placeholder_until_official_gspe_spec",
+    "board_thickness_mm": 1.6,
+    "min_trace_width_mm": 0.15,
+    "power_trace_width_mm": 0.5,
+    "min_clearance_mm": 0.15,
+    "min_via_diameter_mm": 0.6,
+    "min_via_drill_mm": 0.3,
+    "copper_to_edge_mm": 0.3
+  },
+  "export_presets": {
+    "gerber_layers": [
+      "F.Cu",
+      "B.Cu",
+      "F.Paste",
+      "B.Paste",
+      "F.SilkS",
+      "B.SilkS",
+      "F.Mask",
+      "B.Mask",
+      "Edge.Cuts"
+    ],
+    "doc_pcb_layers": [
+      "F.Cu",
+      "B.Cu",
+      "F.SilkS",
+      "Edge.Cuts"
+    ],
+    "3d_formats": [
+      "glb",
+      "step",
+      "stl"
+    ],
+    "render_angles": [
+      "iso",
+      "top",
+      "bottom"
+    ],
+    "bom_fields": "Reference,Value,Footprint,QUANTITY,DNP",
+    "bom_labels": "Refs,Value,Footprint,Qty,DNP",
+    "bom_group_by": "Value,Footprint",
+    "pos_units": "mm",
+    "pos_side": "both"
+  }
+}
