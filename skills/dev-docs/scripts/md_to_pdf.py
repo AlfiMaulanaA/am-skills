@@ -292,6 +292,85 @@ def extract_summary_fallback(md_text: str) -> str:
     return ""
 
 
+ACCENT_PRESETS = {
+    "blue": "#2563eb",
+    "emerald": "#10b981",
+    "green": "#10b981",
+    "violet": "#7c3aed",
+    "purple": "#7c3aed",
+    "amber": "#d97706",
+    "orange": "#d97706",
+    "rose": "#e11d48",
+    "red": "#e11d48",
+    "cyan": "#0891b2",
+    "teal": "#0891b2",
+    "slate": "#475569",
+    "zinc": "#52525b",
+}
+
+
+def _hex_to_rgb(h: str) -> tuple[int, int, int]:
+    h = h.lstrip("#")
+    if len(h) == 3:
+        h = "".join(c * 2 for c in h)
+    return int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
+
+
+def _mix(rgb1: tuple[int, int, int], rgb2: tuple[int, int, int], t: float) -> str:
+    r = round(rgb1[0] * (1 - t) + rgb2[0] * t)
+    g = round(rgb1[1] * (1 - t) + rgb2[1] * t)
+    b = round(rgb1[2] * (1 - t) + rgb2[2] * t)
+    return f"#{r:02x}{g:02x}{b:02x}"
+
+
+def resolve_palette(theme: str, accent_raw: str) -> dict[str, str]:
+    is_dark = theme.strip().lower() == "dark"
+    raw = accent_raw.strip().lower()
+    accent = ACCENT_PRESETS.get(raw, raw if re.match(r"^#([0-9a-f]{3}|[0-9a-f]{6})$", raw) else "#2563eb")
+    rgb = _hex_to_rgb(accent)
+    accent_dark = _mix(rgb, (0, 0, 0), 0.35)
+    accent_light = _mix(rgb, (255, 255, 255), 0.38)
+    if is_dark:
+        return {
+            "is_dark": "1",
+            "bg": "#0b1120",
+            "surface": "#111827",
+            "surface_alt": "#1e293b",
+            "border": "#1f2937",
+            "text": "#e2e8f0",
+            "heading": "#f8fafc",
+            "muted": "#94a3b8",
+            "accent": accent_light,
+            "accent_bar": accent,
+            "accent_dark": accent_dark,
+            "accent_light": accent_light,
+            "badge_bg": _mix(rgb, (11, 17, 32), 0.8),
+            "badge_border": _mix(rgb, (11, 17, 32), 0.45),
+            "badge_text": accent_light,
+            "code_bg": "#1e293b",
+            "even_row": "#0f172a",
+        }
+    return {
+        "is_dark": "0",
+        "bg": "#ffffff",
+        "surface": "#f8fafc",
+        "surface_alt": "#f1f5f9",
+        "border": "#e2e8f0",
+        "text": "#1e293b",
+        "heading": "#0f172a",
+        "muted": "#64748b",
+        "accent": accent,
+        "accent_bar": accent,
+        "accent_dark": accent_dark,
+        "accent_light": accent_light,
+        "badge_bg": _mix(rgb, (255, 255, 255), 0.9),
+        "badge_border": _mix(rgb, (255, 255, 255), 0.7),
+        "badge_text": accent_dark,
+        "code_bg": "#f1f5f9",
+        "even_row": "#fafbfc",
+    }
+
+
 def build_html(
     title: str,
     subtitle: str,
@@ -312,7 +391,10 @@ def build_html(
     body: str,
     has_mermaid: bool,
     lang: str = "en",
+    palette: dict[str, str] | None = None,
 ) -> str:
+    p = palette or resolve_palette("light", "#2563eb")
+    is_dark = p["is_dark"] == "1"
     is_id = lang.lower().startswith("id")
     page_label = "Halaman" if is_id else "Page"
     of_label = "dari" if is_id else "of"
@@ -332,25 +414,26 @@ def build_html(
 
     mermaid_script = ""
     if has_mermaid:
-        mermaid_script = """
+        m_theme = "'dark'" if is_dark else "'base'"
+        mermaid_script = f"""
 <script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
 <script>
-  if (window.mermaid) {
-    mermaid.initialize({
+  if (window.mermaid) {{
+    mermaid.initialize({{
       startOnLoad: true,
-      theme: 'base',
-      flowchart: { useMaxWidth: true },
-      sequence: { useMaxWidth: true },
-      themeVariables: {
-        primaryColor: '#f8fafc',
-        primaryTextColor: '#0f172a',
-        primaryBorderColor: '#2563eb',
-        lineColor: '#475569',
-        secondaryColor: '#f1f5f9',
-        tertiaryColor: '#ffffff'
-      }
-    });
-  }
+      theme: {m_theme},
+      flowchart: {{ useMaxWidth: true }},
+      sequence: {{ useMaxWidth: true }},
+      themeVariables: {{
+        primaryColor: '{p["surface"]}',
+        primaryTextColor: '{p["heading"]}',
+        primaryBorderColor: '{p["accent"]}',
+        lineColor: '{p["muted"]}',
+        secondaryColor: '{p["surface_alt"]}',
+        tertiaryColor: '{p["bg"]}'
+      }}
+    }});
+  }}
 </script>"""
 
     cover_html = ""
@@ -440,12 +523,13 @@ def build_html(
   @page {{
     size: A4;
     margin: 14mm 16mm 18mm 16mm;
+    background: {p["bg"]};
     @bottom-left {{
       content: "{css_escape(footer_text)}";
       font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
       font-size: 8pt;
-      color: #64748b;
-      border-top: 1px solid #e2e8f0;
+      color: {p["muted"]};
+      border-top: 1px solid {p["border"]};
       padding-top: 2.5mm;
     }}
     @bottom-right {{
@@ -454,8 +538,8 @@ def build_html(
       font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
       font-size: 8pt;
       font-weight: 600;
-      color: #2563eb;
-      border-top: 1px solid #e2e8f0;
+      color: {p["accent"]};
+      border-top: 1px solid {p["border"]};
       padding-top: 2.5mm;
     }}
   }}
@@ -466,7 +550,8 @@ def build_html(
     font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     font-size: 10pt;
     line-height: 1.58;
-    color: #1e293b;
+    color: {p["text"]};
+    background: {p["bg"]};
     margin: 0;
   }}
 
@@ -476,20 +561,20 @@ def build_html(
     display: flex;
     flex-direction: column;
     justify-content: space-between;
-    background: #ffffff;
+    background: {p["bg"]};
     page-break-after: always;
   }}
   .cover-top-bar {{
     height: 6px;
-    background: linear-gradient(90deg, #1e3a8a 0%, #2563eb 60%, #38bdf8 100%);
+    background: linear-gradient(90deg, {p["accent_dark"]} 0%, {p["accent_bar"]} 60%, {p["accent_light"]} 100%);
   }}
   .cover-inner {{ padding: 34mm 22mm 16mm 22mm; flex: 1; }}
   .cover-logo {{ height: 52px; width: auto; display: block; margin-bottom: 18px; }}
   .cover-badge {{
     display: inline-block;
-    background: #eff6ff;
-    color: #1d4ed8;
-    border: 1px solid #bfdbfe;
+    background: {p["badge_bg"]};
+    color: {p["badge_text"]};
+    border: 1px solid {p["badge_border"]};
     font-size: 8pt;
     font-weight: 700;
     letter-spacing: 0.08em;
@@ -501,30 +586,30 @@ def build_html(
     font-size: 27pt;
     font-weight: 800;
     line-height: 1.18;
-    color: #0f172a;
+    color: {p["heading"]};
     margin: 0 0 12px 0;
     border: none;
     padding: 0;
   }}
-  .cover-subtitle {{ font-size: 12pt; color: #475569; margin: 0 0 22px 0; max-width: 88%; }}
-  .cover-divider {{ width: 56px; height: 3.5px; background: #2563eb; border-radius: 2px; margin: 18px 0 24px 0; }}
+  .cover-subtitle {{ font-size: 12pt; color: {p["muted"]}; margin: 0 0 22px 0; max-width: 88%; }}
+  .cover-divider {{ width: 56px; height: 3.5px; background: {p["accent"]}; border-radius: 2px; margin: 18px 0 24px 0; }}
   .cover-meta {{
-    background: #f8fafc;
-    border: 1px solid #e2e8f0;
-    border-left: 4px solid #2563eb;
+    background: {p["surface"]};
+    border: 1px solid {p["border"]};
+    border-left: 4px solid {p["accent"]};
     border-radius: 6px;
     padding: 14px 18px;
   }}
   .meta-row {{ display: table; width: 100%; table-layout: fixed; }}
-  .meta-row-second {{ margin-top: 12px; padding-top: 10px; border-top: 1px solid #e2e8f0; }}
+  .meta-row-second {{ margin-top: 12px; padding-top: 10px; border-top: 1px solid {p["border"]}; }}
   .meta-item {{ display: table-cell; padding-right: 14px; vertical-align: top; }}
-  .meta-label {{ display: block; font-size: 7.5pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #64748b; }}
-  .meta-val {{ display: block; font-size: 10pt; font-weight: 600; color: #0f172a; margin-top: 2px; }}
+  .meta-label {{ display: block; font-size: 7.5pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: {p["muted"]}; }}
+  .meta-val {{ display: block; font-size: 10pt; font-weight: 600; color: {p["heading"]}; margin-top: 2px; }}
   .cover-summary {{
     margin-top: 18px;
     padding: 14px 18px;
-    background: #ffffff;
-    border: 1px solid #e2e8f0;
+    background: {p["bg"]};
+    border: 1px solid {p["border"]};
     border-radius: 6px;
   }}
   .cover-summary-label {{
@@ -532,15 +617,15 @@ def build_html(
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.06em;
-    color: #2563eb;
+    color: {p["accent"]};
     margin-bottom: 5px;
   }}
-  .cover-summary-text {{ font-size: 9.5pt; line-height: 1.55; color: #334155; margin: 0; }}
+  .cover-summary-text {{ font-size: 9.5pt; line-height: 1.55; color: {p["text"]}; margin: 0; }}
   .cover-scope {{
     margin-top: 14px;
     padding: 12px 18px;
-    background: #f8fafc;
-    border: 1px solid #e2e8f0;
+    background: {p["surface"]};
+    border: 1px solid {p["border"]};
     border-radius: 6px;
   }}
   .cover-scope-grid {{
@@ -551,7 +636,7 @@ def build_html(
   }}
   .cover-scope-item {{
     font-size: 8.8pt;
-    color: #334155;
+    color: {p["text"]};
     display: flex;
     align-items: center;
     gap: 7px;
@@ -560,17 +645,17 @@ def build_html(
     width: 6px;
     height: 6px;
     border-radius: 50%;
-    background: #2563eb;
+    background: {p["accent"]};
     flex-shrink: 0;
   }}
   .cover-bottom {{ margin-top: auto; }}
   .cover-notice {{
     padding: 0 22mm 10px 22mm;
     font-size: 8pt;
-    color: #64748b;
+    color: {p["muted"]};
     line-height: 1.45;
   }}
-  .cover-footer-bar {{ padding: 14px 22mm; background: #f8fafc; border-top: 1px solid #e2e8f0; color: #64748b; font-size: 8.5pt; font-weight: 500; }}
+  .cover-footer-bar {{ padding: 14px 22mm; background: {p["surface"]}; border-top: 1px solid {p["border"]}; color: {p["muted"]}; font-size: 8.5pt; font-weight: 500; }}
 
   /* Seamless running header via HTML <thead> */
   table.doc-shell {{ width: 100%; border-collapse: collapse; margin: 0; }}
@@ -578,11 +663,11 @@ def build_html(
   table.doc-shell > thead > tr > td.shell-head-cell {{ border: none; padding: 0 0 6mm 0; background: transparent; }}
   table.doc-shell > tbody > tr > td.shell-body-cell {{ border: none; padding: 0; }}
   table.running-header {{ width: 100%; border-collapse: collapse; margin: 0; }}
-  table.running-header td {{ border: none; border-bottom: 1.5px solid #e2e8f0; padding: 0 0 4px 0; vertical-align: middle; background: transparent; }}
+  table.running-header td {{ border: none; border-bottom: 1.5px solid {p["border"]}; padding: 0 0 4px 0; vertical-align: middle; background: transparent; }}
   table.running-header td.rh-logo {{ width: 32px; padding-right: 8px; }}
   table.running-header td.rh-logo img {{ height: 22px; width: auto; display: block; }}
-  table.running-header td.rh-left {{ font-size: 8.5pt; font-weight: 600; color: #334155; text-align: left; }}
-  table.running-header td.rh-right {{ font-size: 8pt; color: #64748b; text-align: right; white-space: nowrap; }}
+  table.running-header td.rh-left {{ font-size: 8.5pt; font-weight: 600; color: {p["text"]}; text-align: left; }}
+  table.running-header td.rh-right {{ font-size: 8pt; color: {p["muted"]}; text-align: right; white-space: nowrap; }}
 
   /* Content */
   .page-break {{ page-break-before: always; }}
@@ -590,35 +675,35 @@ def build_html(
   .doc-end {{
     margin-top: 24px;
     padding-top: 10px;
-    border-top: 1px solid #e2e8f0;
+    border-top: 1px solid {p["border"]};
     text-align: center;
     font-size: 8.5pt;
     font-weight: 600;
     letter-spacing: 0.06em;
     text-transform: uppercase;
-    color: #94a3b8;
+    color: {p["muted"]};
   }}
-  h1 {{ font-size: 18pt; font-weight: 800; color: #0f172a; border-bottom: 2px solid #2563eb; padding-bottom: 6px; margin: 0 0 12px 0; }}
-  h2 {{ font-size: 13.5pt; font-weight: 700; color: #0f172a; border-bottom: 1px solid #e2e8f0; padding-bottom: 4px; margin: 20px 0 8px 0; page-break-after: avoid; }}
-  h3 {{ font-size: 11pt; font-weight: 700; color: #1e293b; margin: 14px 0 6px 0; page-break-after: avoid; }}
+  h1 {{ font-size: 18pt; font-weight: 800; color: {p["heading"]}; border-bottom: 2px solid {p["accent"]}; padding-bottom: 6px; margin: 0 0 12px 0; }}
+  h2 {{ font-size: 13.5pt; font-weight: 700; color: {p["heading"]}; border-bottom: 1px solid {p["border"]}; padding-bottom: 4px; margin: 20px 0 8px 0; page-break-after: avoid; }}
+  h3 {{ font-size: 11pt; font-weight: 700; color: {p["text"]}; margin: 14px 0 6px 0; page-break-after: avoid; }}
   p, ul, ol {{ margin: 7px 0; }}
   li {{ margin: 3px 0; }}
-  a {{ color: #2563eb; text-decoration: none; }}
+  a {{ color: {p["accent"]}; text-decoration: none; }}
 
   code {{
     font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     font-size: 8.5pt;
-    background: #f1f5f9;
-    color: #0f172a;
+    background: {p["code_bg"]};
+    color: {p["heading"]};
     padding: 1.5px 5px;
     border-radius: 4px;
-    border: 1px solid #e2e8f0;
+    border: 1px solid {p["border"]};
   }}
   pre {{
-    background: #f8fafc;
-    color: #1e293b;
-    border: 1px solid #e2e8f0;
-    border-left: 3px solid #2563eb;
+    background: {p["surface"]};
+    color: {p["text"]};
+    border: 1px solid {p["border"]};
+    border-left: 3px solid {p["accent"]};
     border-radius: 6px;
     padding: 10px 13px;
     overflow-x: auto;
@@ -626,7 +711,7 @@ def build_html(
     word-break: break-word;
     page-break-inside: avoid;
   }}
-  pre code {{ background: transparent; color: #1e293b; border: none; padding: 0; font-size: 8.5pt; }}
+  pre code {{ background: transparent; color: {p["text"]}; border: none; padding: 0; font-size: 8.5pt; }}
 
   table.content-table, main.content table {{
     width: 100%;
@@ -637,7 +722,7 @@ def build_html(
   main.content thead {{ display: table-header-group; }}
   main.content tr {{ page-break-inside: avoid; }}
   main.content th, main.content td {{
-    border: 1px solid #e2e8f0;
+    border: 1px solid {p["border"]};
     padding: 6px 8px;
     text-align: left;
     vertical-align: top;
@@ -646,40 +731,40 @@ def build_html(
   }}
   main.content td.nowrap {{ white-space: nowrap; }}
   main.content th {{
-    background: #f1f5f9;
-    color: #0f172a;
+    background: {p["surface_alt"]};
+    color: {p["heading"]};
     font-weight: 700;
-    border-bottom: 2px solid #2563eb;
+    border-bottom: 2px solid {p["accent"]};
   }}
-  main.content tbody tr:nth-child(even) {{ background: #fafbfc; }}
+  main.content tbody tr:nth-child(even) {{ background: {p["even_row"]}; }}
 
   blockquote {{
-    border-left: 3px solid #2563eb;
-    background: #f8fafc;
+    border-left: 3px solid {p["accent"]};
+    background: {p["surface"]};
     margin: 10px 0;
     padding: 8px 12px;
     border-radius: 0 6px 6px 0;
-    color: #334155;
+    color: {p["text"]};
     page-break-inside: avoid;
   }}
   figure {{ margin: 12px 0; text-align: center; page-break-inside: avoid; }}
-  figure img {{ max-width: 100%; max-height: 430px; border: 1px solid #e2e8f0; border-radius: 6px; box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06); }}
-  figcaption {{ font-size: 8.5pt; color: #64748b; margin-top: 4px; }}
-  .mermaid {{ margin: 12px 0; padding: 10px; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 6px; text-align: center; page-break-inside: avoid; break-inside: avoid; overflow: hidden; }}
+  figure img {{ max-width: 100%; max-height: 430px; border: 1px solid {p["border"]}; border-radius: 6px; box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08); }}
+  figcaption {{ font-size: 8.5pt; color: {p["muted"]}; margin-top: 4px; }}
+  .mermaid {{ margin: 12px 0; padding: 10px; background: {p["bg"]}; border: 1px solid {p["border"]}; border-radius: 6px; text-align: center; page-break-inside: avoid; break-inside: avoid; overflow: hidden; }}
   .mermaid svg {{ max-width: 100%; max-height: 205mm; width: auto; height: auto; }}
-  hr {{ border: none; border-top: 1px solid #e2e8f0; margin: 16px 0; }}
+  hr {{ border: none; border-top: 1px solid {p["border"]}; margin: 16px 0; }}
 
   /* Table of Contents Page */
   .toc-page {{ page-break-after: always; padding-top: 4px; }}
   .toc-header {{ margin-bottom: 14px; }}
-  .toc-title {{ font-size: 18pt; font-weight: 800; color: #0f172a; border-bottom: 2px solid #2563eb; padding-bottom: 6px; margin: 0 0 6px 0; }}
-  .toc-subtitle {{ font-size: 9.5pt; color: #64748b; margin: 0; }}
+  .toc-title {{ font-size: 18pt; font-weight: 800; color: {p["heading"]}; border-bottom: 2px solid {p["accent"]}; padding-bottom: 6px; margin: 0 0 6px 0; }}
+  .toc-subtitle {{ font-size: 9.5pt; color: {p["muted"]}; margin: 0; }}
   .toc-list {{ list-style: none; padding: 0; margin: 0; }}
-  .toc-item {{ border-bottom: 1px dotted #e2e8f0; padding: 5px 0; page-break-inside: avoid; }}
-  .toc-item a {{ color: #0f172a; text-decoration: none; display: block; }}
+  .toc-item {{ border-bottom: 1px dotted {p["border"]}; padding: 5px 0; page-break-inside: avoid; }}
+  .toc-item a {{ color: {p["heading"]}; text-decoration: none; display: block; }}
   .toc-h2 {{ font-size: 10pt; font-weight: 700; margin-top: 4px; }}
-  .toc-h3 {{ font-size: 9pt; font-weight: 400; padding-left: 18px; color: #334155; }}
-  .toc-h3 a {{ color: #334155; }}
+  .toc-h3 {{ font-size: 9pt; font-weight: 400; padding-left: 18px; color: {p["text"]}; }}
+  .toc-h3 a {{ color: {p["text"]}; }}
 </style>
 </head>
 <body>
@@ -745,6 +830,9 @@ def convert(md_path: Path, pdf_path: Path, args: argparse.Namespace) -> None:
     footer_text = args.footer or meta.get("footer") or ("Dokumentasi Teknis" if is_id else "Technical Documentation")
     show_cover = not args.no_cover and meta.get("cover", "true").lower() != "false"
     show_toc = not args.no_toc and meta.get("toc", "true").lower() != "false"
+    theme = args.theme or meta.get("theme") or "light"
+    accent = args.accent or meta.get("accent") or "#2563eb"
+    palette = resolve_palette(theme, accent)
 
     logo_arg = args.logo or meta.get("logo")
     logo_path = (md_path.parent / logo_arg).resolve() if (logo_arg and not Path(logo_arg).is_absolute()) else (Path(logo_arg) if logo_arg else None)
@@ -772,6 +860,7 @@ def convert(md_path: Path, pdf_path: Path, args: argparse.Namespace) -> None:
         body=body,
         has_mermaid=has_mermaid,
         lang=lang,
+        palette=palette,
     )
 
     with tempfile.NamedTemporaryFile("w", suffix=".html", delete=False, encoding="utf-8") as tmp:
@@ -831,6 +920,8 @@ def main():
     parser.add_argument("--footer", help="Custom footer text on content pages")
     parser.add_argument("--logo", help="Optional path to custom logo image")
     parser.add_argument("--lang", choices=["id", "en"], help="Document language (id or en)")
+    parser.add_argument("--theme", choices=["light", "dark"], help="PDF color theme (light or dark)")
+    parser.add_argument("--accent", help="Accent color hex (e.g. #10b981) or preset (blue, emerald, violet, amber, rose, cyan, slate)")
     parser.add_argument("--no-cover", action="store_true", help="Disable the cover page")
     parser.add_argument("--no-toc", action="store_true", help="Disable the Table of Contents page")
     args = parser.parse_args()

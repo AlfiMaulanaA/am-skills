@@ -78,7 +78,7 @@ python3 skills/dev-docs/scripts/md_to_pdf.py path/to/doc.md \
   --logo path/to/logo.png
 ```
 
-Available flags: `--lang {id,en}`, `--title`, `--subtitle`, `--author`, `--version`, `--header`, `--footer`, `--logo`, `--no-cover`, `--no-toc` (or configure via YAML frontmatter in the `.md` file).
+Available flags: `--lang {id,en}`, `--theme {light,dark}`, `--accent <hex|preset>`, `--title`, `--subtitle`, `--author`, `--version`, `--header`, `--footer`, `--logo`, `--no-cover`, `--no-toc` (or configure via YAML frontmatter in the `.md` file).
 
 ---
 

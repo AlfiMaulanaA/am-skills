@@ -57,6 +57,7 @@ Generates complete, human-readable documentation (**Markdown + PDF + verified sc
 ### Phase 2: Gather Real Evidence (By Document Type Track)
 
 When multiple types are selected, gather shared codebase/browser evidence **once** and reuse it across all outputs.
+- **Brand, Theme & Org Detection (Never Hardcode GSPE)**: Inspect `package.json`, `README.md`, `globals.css` / `tailwind.config.*`, or live computed styles to detect the target app's **actual project/organization name** (for `author`/`header`/`footer`), **UI mode** (`theme: light` or `dark`), and **primary brand accent color** (`accent: "#<hex>"` or preset). Only use GSPE branding if the target repository is actually a GSPE project.
 
 | Track | Document Types | Mandatory Sources & Actions |
 |---|---|---|
@@ -70,7 +71,7 @@ For Track A live browser inspection (`chrome-devtools` MCP):
 - **Cleanup**: Close opened browser tabs (`close_page`) and stop any dev server daemon we started.
 
 ### Phase 3: Author Complete Markdown
-Write `<docs_dir>/<scope-slug>/<doc-type>_<app-name>_<YYYY-MM-DD>.md` using [references/doc-template.md](./references/doc-template.md) (include `lang: id|en`, `doc_type`, `app_name`, `date`, `title`, `subtitle`, `author`, `version`, `header`, `footer`, `toc: true`, and optional `logo` in YAML frontmatter).
+Write `<docs_dir>/<scope-slug>/<doc-type>_<app-name>_<YYYY-MM-DD>.md` using [references/doc-template.md](./references/doc-template.md) (include `lang: id|en`, `doc_type`, `app_name`, `date`, `title`, `subtitle`, `author`, `version`, `header`, `footer`, `theme: light|dark`, `accent: "#<hex>"`, `toc: true`, and optional `logo` in YAML frontmatter).
 - **Mermaid Diagram Sizing**: Prefer `flowchart LR` or split large workflows into focused diagrams (< 10–12 nodes each) so diagrams never overflow or clip on A4 pages.
 - **API Reference Completeness**: List **every** endpoint/method in its own dedicated row (never merge multiple routes like `/api/packs, /api/codes, /api/templates` into a single row) and include concrete **Request Body** and **Response (`200 OK`)** JSON examples (with secrets redacted) for core endpoints.
 - **Data & Schema Completeness**: Include explicit column **Type** and **Constraints** in database model tables, plus a **Payload / Config Schema** section.

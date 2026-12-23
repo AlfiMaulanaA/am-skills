@@ -32,6 +32,8 @@ author: Engineering Team
 version: v1.0
 header: <App Name> — Documentation
 footer: Internal Engineering Documentation
+theme: light # or dark (match the target app)
+accent: "#2563eb" # match the target app's primary brand color (or emerald/violet/amber/rose/cyan/slate)
 audience: Engineering & Operations
 classification: Internal Engineering
 summary: Concise 2-sentence overview of what this document covers.
