@@ -2,6 +2,6 @@
   "name": "am-skills",
   "displayName": "AM Skills",
   "version": "1.2.0",
-  "description": "Reusable browser-first web automation, developer documentation, KiCad hardware/PCB workflows (PCB-001), and official GSPE IoT documentation skills (UM-001, PC-001, ID-001).",
+  "description": "Reusable browser-first web automation, developer documentation, and official GSPE IoT documentation skills (UM-001, PC-001, ID-001).",
   "license": "MIT"
 }

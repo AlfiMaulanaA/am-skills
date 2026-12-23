@@ -21,6 +21,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import textwrap
 from datetime import date
 from pathlib import Path
 
@@ -101,11 +102,13 @@ def inline_format(text: str, base_dir: Path) -> str:
     return escaped
 
 
-def md_to_html_body(md_text: str, base_dir: Path) -> tuple[str, bool]:
+def md_to_html_body(md_text: str, base_dir: Path) -> tuple[str, bool, list[tuple[int, str, str]]]:
     lines = md_text.splitlines()
     out = []
     i = 0
     has_mermaid = False
+    toc_entries: list[tuple[int, str, str]] = []
+    sec_counter = 0
 
     while i < len(lines):
         line = lines[i]
@@ -115,16 +118,16 @@ def md_to_html_body(md_text: str, base_dir: Path) -> tuple[str, bool]:
             i += 1
             continue
 
-        fence_match = re.match(r"^```(\w*)\s*$", line)
+        fence_match = re.match(r"^\s*```(\w*)\s*$", line)
         if fence_match:
             lang = fence_match.group(1).lower()
             i += 1
             code_lines = []
-            while i < len(lines) and not re.match(r"^```\s*$", lines[i]):
+            while i < len(lines) and not re.match(r"^\s*```\s*$", lines[i]):
                 code_lines.append(lines[i])
                 i += 1
             i += 1
-            code_content = "\n".join(code_lines)
+            code_content = textwrap.dedent("\n".join(code_lines))
             if lang == "mermaid":
                 has_mermaid = True
                 out.append(f'<div class="mermaid">\n{html.escape(code_content)}\n</div>')
@@ -145,8 +148,18 @@ def md_to_html_body(md_text: str, base_dir: Path) -> tuple[str, bool]:
         h_match = re.match(r"^(#{1,6})\s+(.*)$", line)
         if h_match:
             level = len(h_match.group(1))
-            content = inline_format(h_match.group(2).strip(), base_dir)
-            out.append(f"<h{level}>{content}</h{level}>")
+            raw_heading = h_match.group(2).strip()
+            content = inline_format(raw_heading, base_dir)
+            if level in (2, 3):
+                sec_counter += 1
+                anchor_id = f"sec-{sec_counter}"
+                plain_heading = re.sub(r"`([^`]+)`", r"\1", raw_heading)
+                plain_heading = re.sub(r"\*\*([^*]+)\*\*", r"\1", plain_heading)
+                plain_heading = re.sub(r"\*([^*]+)\*", r"\1", plain_heading)
+                toc_entries.append((level, plain_heading, anchor_id))
+                out.append(f'<h{level} id="{anchor_id}">{content}</h{level}>')
+            else:
+                out.append(f"<h{level}>{content}</h{level}>")
             i += 1
             continue
 
@@ -164,7 +177,11 @@ def md_to_html_body(md_text: str, base_dir: Path) -> tuple[str, bool]:
             thead = "".join(f"<th>{inline_format(h, base_dir)}</th>" for h in headers)
             tbody = ""
             for r in rows:
-                cells = "".join(f"<td>{inline_format(c, base_dir)}</td>" for c in r)
+                cells = ""
+                for c in r:
+                    cell_html = inline_format(c, base_dir)
+                    cls = ' class="nowrap"' if re.match(r"^`?\d{4}-\d{2}-\d{2}`?$", c.strip()) else ""
+                    cells += f"<td{cls}>{cell_html}</td>"
                 tbody += f"<tr>{cells}</tr>"
             out.append(f"<table><thead><tr>{thead}</tr></thead><tbody>{tbody}</tbody></table>")
             continue
@@ -200,13 +217,25 @@ def md_to_html_body(md_text: str, base_dir: Path) -> tuple[str, bool]:
             i < len(lines)
             and lines[i].strip()
             and lines[i].strip() not in ("<!-- pagebreak -->", "\\newpage")
-            and not re.match(r"^(#{1,6}\s|```|---+\s*$|\s*[-*+]\s+|\s*\d+\.\s+|\s*>)", lines[i])
+            and not re.match(r"^(#{1,6}\s|\s*```|---+\s*$|\s*[-*+]\s+|\s*\d+\.\s+|\s*>)", lines[i])
         ):
             para_lines.append(lines[i].strip())
             i += 1
         out.append(f"<p>{inline_format(' '.join(para_lines), base_dir)}</p>")
 
-    return "\n".join(out), has_mermaid
+    # Prevent orphaned lead-in labels (e.g., "Response (200 OK):") before code/diagrams/tables
+    for idx in range(len(out) - 1):
+        curr = out[idx]
+        nxt = out[idx + 1]
+        if nxt.startswith(("<pre>", '<div class="mermaid">', "<table>")):
+            if (curr.startswith("<p>") and curr.endswith(":</p>")) or (
+                curr.startswith("<ul>") and curr.count("<li>") == 1 and curr.endswith(":</li></ul>")
+            ):
+                out[idx] = curr.replace("<p>", '<p class="keep-with-next">', 1).replace(
+                    "<ul>", '<ul class="keep-with-next">', 1
+                )
+
+    return "\n".join(out), has_mermaid, toc_entries
 
 
 def css_escape(text: str) -> str:
@@ -222,6 +251,47 @@ def image_data_uri(img_path: Path | None) -> str:
     return f"data:{mime};base64,{b64}"
 
 
+def build_toc_html(toc_entries: list[tuple[int, str, str]], is_id: bool) -> str:
+    if not toc_entries:
+        return ""
+    toc_title = "Daftar Isi" if is_id else "Table of Contents"
+    toc_subtitle = (
+        "Ringkasan struktur bagian dan subbagian dokumen."
+        if is_id
+        else "Overview of document sections and subsections."
+    )
+    items_html = []
+    for level, text, anchor_id in toc_entries:
+        cls = "toc-item toc-h2" if level == 2 else "toc-item toc-h3"
+        items_html.append(
+            f'<li class="{cls}"><a href="#{html.escape(anchor_id)}">{html.escape(text)}</a></li>'
+        )
+    return f"""
+<section class="toc-page">
+  <div class="toc-header">
+    <h1 class="toc-title">{html.escape(toc_title)}</h1>
+    <p class="toc-subtitle">{html.escape(toc_subtitle)}</p>
+  </div>
+  <ul class="toc-list">
+    {"".join(items_html)}
+  </ul>
+</section>"""
+
+
+def extract_summary_fallback(md_text: str) -> str:
+    for block in re.split(r"\n\s*\n", md_text):
+        s = block.strip()
+        if not s or s.startswith(("#", "```", "|", ">", "-", "*", "+")) or re.match(r"^\d+\.", s):
+            continue
+        clean = re.sub(r"`([^`]+)`", r"\1", s)
+        clean = re.sub(r"\*\*([^*]+)\*\*", r"\1", clean)
+        clean = re.sub(r"\*([^*]+)\*", r"\1", clean)
+        clean = re.sub(r"\s+", " ", clean).strip()
+        if len(clean) > 30:
+            return clean[:280].rstrip(" ,;:") + ("..." if len(clean) > 280 else "")
+    return ""
+
+
 def build_html(
     title: str,
     subtitle: str,
@@ -229,10 +299,16 @@ def build_html(
     version: str,
     doc_date: str,
     badge: str,
+    doc_type_label: str,
+    audience: str,
+    classification: str,
+    summary: str,
     header_text: str,
     footer_text: str,
     logo_uri: str,
     show_cover: bool,
+    show_toc: bool,
+    toc_entries: list[tuple[int, str, str]],
     body: str,
     has_mermaid: bool,
     lang: str = "en",
@@ -243,6 +319,16 @@ def build_html(
     lbl_author = "Penyusun" if is_id else "Author"
     lbl_version = "Versi" if is_id else "Version"
     lbl_date = "Tanggal" if is_id else "Date"
+    lbl_type = "Tipe Dokumen" if is_id else "Document Type"
+    lbl_audience = "Target Pembaca" if is_id else "Audience"
+    lbl_class = "Klasifikasi" if is_id else "Classification"
+    lbl_summary = "Ringkasan Dokumen" if is_id else "Document Summary"
+    lbl_scope = "Cakupan Bahasan" if is_id else "Document Scope"
+    notice_text = (
+        "Disiapkan untuk tim engineering, QA, dan operasional. Pastikan kredensial atau rahasia lingkungan telah disamarkan sebelum dibagikan."
+        if is_id
+        else "Prepared for engineering, QA, and operations teams. Verify that all credentials and environment secrets are redacted before sharing."
+    )
 
     mermaid_script = ""
     if has_mermaid:
@@ -253,6 +339,8 @@ def build_html(
     mermaid.initialize({
       startOnLoad: true,
       theme: 'base',
+      flowchart: { useMaxWidth: true },
+      sequence: { useMaxWidth: true },
       themeVariables: {
         primaryColor: '#f8fafc',
         primaryTextColor: '#0f172a',
@@ -283,7 +371,37 @@ def build_html(
             meta_rows.append(f'<div class="meta-item"><span class="meta-label">{lbl_version}</span><span class="meta-val">{html.escape(version)}</span></div>')
         if doc_date:
             meta_rows.append(f'<div class="meta-item"><span class="meta-label">{lbl_date}</span><span class="meta-val">{html.escape(doc_date)}</span></div>')
-        meta_grid = f'<div class="cover-meta">{"".join(meta_rows)}</div>' if meta_rows else ""
+        meta_rows_2 = []
+        if doc_type_label:
+            meta_rows_2.append(f'<div class="meta-item"><span class="meta-label">{lbl_type}</span><span class="meta-val">{html.escape(doc_type_label)}</span></div>')
+        if audience:
+            meta_rows_2.append(f'<div class="meta-item"><span class="meta-label">{lbl_audience}</span><span class="meta-val">{html.escape(audience)}</span></div>')
+        if classification:
+            meta_rows_2.append(f'<div class="meta-item"><span class="meta-label">{lbl_class}</span><span class="meta-val">{html.escape(classification)}</span></div>')
+
+        meta_grid = ""
+        if meta_rows or meta_rows_2:
+            row1_html = f'<div class="meta-row">{"".join(meta_rows)}</div>' if meta_rows else ""
+            row2_html = f'<div class="meta-row meta-row-second">{"".join(meta_rows_2)}</div>' if meta_rows_2 else ""
+            meta_grid = f'<div class="cover-meta">{row1_html}{row2_html}</div>'
+
+        summary_html = (
+            f'<div class="cover-summary"><div class="cover-summary-label">{lbl_summary}</div>'
+            f'<p class="cover-summary-text">{html.escape(summary)}</p></div>'
+            if summary
+            else ""
+        )
+        h2_titles = [text for level, text, _ in toc_entries if level == 2][:8]
+        scope_html = ""
+        if h2_titles:
+            scope_items = "".join(
+                f'<div class="cover-scope-item"><span class="scope-dot"></span>{html.escape(t)}</div>'
+                for t in h2_titles
+            )
+            scope_html = (
+                f'<div class="cover-scope"><div class="cover-summary-label">{lbl_scope}</div>'
+                f'<div class="cover-scope-grid">{scope_items}</div></div>'
+            )
 
         cover_html = f"""
 <section class="cover-page">
@@ -295,13 +413,20 @@ def build_html(
     {subtitle_html}
     <div class="cover-divider"></div>
     {meta_grid}
+    {summary_html}
+    {scope_html}
   </div>
-  <div class="cover-footer-bar">
-    <span>{html.escape(footer_text)}</span>
+  <div class="cover-bottom">
+    <div class="cover-notice">{html.escape(notice_text)}</div>
+    <div class="cover-footer-bar">
+      <span>{html.escape(footer_text)}</span>
+    </div>
   </div>
 </section>"""
 
     logo_hdr = f'<td class="rh-logo"><img src="{logo_uri}" alt="Logo" /></td>' if logo_uri else ""
+    toc_html = build_toc_html(toc_entries, is_id) if show_toc else ""
+    doc_end_label = "Akhir Dokumen" if is_id else "End of Document"
 
     return f"""<!DOCTYPE html>
 <html lang="{'id' if is_id else 'en'}">
@@ -358,7 +483,7 @@ def build_html(
     height: 6px;
     background: linear-gradient(90deg, #1e3a8a 0%, #2563eb 60%, #38bdf8 100%);
   }}
-  .cover-inner {{ padding: 48mm 22mm 20mm 22mm; flex: 1; }}
+  .cover-inner {{ padding: 34mm 22mm 16mm 22mm; flex: 1; }}
   .cover-logo {{ height: 52px; width: auto; display: block; margin-bottom: 18px; }}
   .cover-badge {{
     display: inline-block;
@@ -382,19 +507,69 @@ def build_html(
     padding: 0;
   }}
   .cover-subtitle {{ font-size: 12pt; color: #475569; margin: 0 0 22px 0; max-width: 88%; }}
-  .cover-divider {{ width: 56px; height: 3.5px; background: #2563eb; border-radius: 2px; margin: 18px 0 26px 0; }}
+  .cover-divider {{ width: 56px; height: 3.5px; background: #2563eb; border-radius: 2px; margin: 18px 0 24px 0; }}
   .cover-meta {{
-    display: table;
-    width: 100%;
     background: #f8fafc;
     border: 1px solid #e2e8f0;
     border-left: 4px solid #2563eb;
     border-radius: 6px;
     padding: 14px 18px;
   }}
-  .meta-item {{ display: table-cell; padding-right: 16px; }}
+  .meta-row {{ display: table; width: 100%; table-layout: fixed; }}
+  .meta-row-second {{ margin-top: 12px; padding-top: 10px; border-top: 1px solid #e2e8f0; }}
+  .meta-item {{ display: table-cell; padding-right: 14px; vertical-align: top; }}
   .meta-label {{ display: block; font-size: 7.5pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #64748b; }}
   .meta-val {{ display: block; font-size: 10pt; font-weight: 600; color: #0f172a; margin-top: 2px; }}
+  .cover-summary {{
+    margin-top: 18px;
+    padding: 14px 18px;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 6px;
+  }}
+  .cover-summary-label {{
+    font-size: 7.5pt;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: #2563eb;
+    margin-bottom: 5px;
+  }}
+  .cover-summary-text {{ font-size: 9.5pt; line-height: 1.55; color: #334155; margin: 0; }}
+  .cover-scope {{
+    margin-top: 14px;
+    padding: 12px 18px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 6px;
+  }}
+  .cover-scope-grid {{
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px 16px;
+    margin-top: 6px;
+  }}
+  .cover-scope-item {{
+    font-size: 8.8pt;
+    color: #334155;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }}
+  .scope-dot {{
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #2563eb;
+    flex-shrink: 0;
+  }}
+  .cover-bottom {{ margin-top: auto; }}
+  .cover-notice {{
+    padding: 0 22mm 10px 22mm;
+    font-size: 8pt;
+    color: #64748b;
+    line-height: 1.45;
+  }}
   .cover-footer-bar {{ padding: 14px 22mm; background: #f8fafc; border-top: 1px solid #e2e8f0; color: #64748b; font-size: 8.5pt; font-weight: 500; }}
 
   /* Seamless running header via HTML <thead> */
@@ -411,6 +586,18 @@ def build_html(
 
   /* Content */
   .page-break {{ page-break-before: always; }}
+  .keep-with-next {{ page-break-after: avoid; break-after: avoid; }}
+  .doc-end {{
+    margin-top: 24px;
+    padding-top: 10px;
+    border-top: 1px solid #e2e8f0;
+    text-align: center;
+    font-size: 8.5pt;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: #94a3b8;
+  }}
   h1 {{ font-size: 18pt; font-weight: 800; color: #0f172a; border-bottom: 2px solid #2563eb; padding-bottom: 6px; margin: 0 0 12px 0; }}
   h2 {{ font-size: 13.5pt; font-weight: 700; color: #0f172a; border-bottom: 1px solid #e2e8f0; padding-bottom: 4px; margin: 20px 0 8px 0; page-break-after: avoid; }}
   h3 {{ font-size: 11pt; font-weight: 700; color: #1e293b; margin: 14px 0 6px 0; page-break-after: avoid; }}
@@ -457,6 +644,7 @@ def build_html(
     word-break: normal;
     overflow-wrap: break-word;
   }}
+  main.content td.nowrap {{ white-space: nowrap; }}
   main.content th {{
     background: #f1f5f9;
     color: #0f172a;
@@ -477,8 +665,21 @@ def build_html(
   figure {{ margin: 12px 0; text-align: center; page-break-inside: avoid; }}
   figure img {{ max-width: 100%; max-height: 430px; border: 1px solid #e2e8f0; border-radius: 6px; box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06); }}
   figcaption {{ font-size: 8.5pt; color: #64748b; margin-top: 4px; }}
-  .mermaid {{ margin: 12px 0; padding: 10px; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 6px; text-align: center; page-break-inside: avoid; }}
+  .mermaid {{ margin: 12px 0; padding: 10px; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 6px; text-align: center; page-break-inside: avoid; break-inside: avoid; overflow: hidden; }}
+  .mermaid svg {{ max-width: 100%; max-height: 205mm; width: auto; height: auto; }}
   hr {{ border: none; border-top: 1px solid #e2e8f0; margin: 16px 0; }}
+
+  /* Table of Contents Page */
+  .toc-page {{ page-break-after: always; padding-top: 4px; }}
+  .toc-header {{ margin-bottom: 14px; }}
+  .toc-title {{ font-size: 18pt; font-weight: 800; color: #0f172a; border-bottom: 2px solid #2563eb; padding-bottom: 6px; margin: 0 0 6px 0; }}
+  .toc-subtitle {{ font-size: 9.5pt; color: #64748b; margin: 0; }}
+  .toc-list {{ list-style: none; padding: 0; margin: 0; }}
+  .toc-item {{ border-bottom: 1px dotted #e2e8f0; padding: 5px 0; page-break-inside: avoid; }}
+  .toc-item a {{ color: #0f172a; text-decoration: none; display: block; }}
+  .toc-h2 {{ font-size: 10pt; font-weight: 700; margin-top: 4px; }}
+  .toc-h3 {{ font-size: 9pt; font-weight: 400; padding-left: 18px; color: #334155; }}
+  .toc-h3 a {{ color: #334155; }}
 </style>
 </head>
 <body>
@@ -501,7 +702,9 @@ def build_html(
     <tr>
       <td class="shell-body-cell">
         <main class="content">
+{toc_html}
 {body}
+          <div class="doc-end">— {html.escape(doc_end_label)} —</div>
         </main>
       </td>
     </tr>
@@ -528,16 +731,27 @@ def convert(md_path: Path, pdf_path: Path, args: argparse.Namespace) -> None:
     version = args.version or meta.get("version") or "v1.0"
     doc_date = meta.get("date") or date.today().isoformat()
     badge = meta.get("badge") or ("DOKUMENTASI PERANGKAT LUNAK" if is_id else "SOFTWARE DOCUMENTATION")
+    raw_doc_type = args.doc_type or meta.get("doc_type") or ""
+    if raw_doc_type:
+        doc_type_label = " ".join(
+            "API" if w.lower() == "api" else w.capitalize() for w in raw_doc_type.replace("-", " ").split()
+        )
+    else:
+        doc_type_label = "Dokumentasi Teknis" if is_id else "Technical Docs"
+    audience = meta.get("audience") or ("Tim Engineering & Operasional" if is_id else "Engineering & Operations")
+    classification = meta.get("classification") or ("Internal" if is_id else "Internal Engineering")
+    summary = meta.get("summary") or meta.get("description") or extract_summary_fallback(md_body)
     header_text = args.header or meta.get("header") or title
     footer_text = args.footer or meta.get("footer") or ("Dokumentasi Teknis" if is_id else "Technical Documentation")
     show_cover = not args.no_cover and meta.get("cover", "true").lower() != "false"
+    show_toc = not args.no_toc and meta.get("toc", "true").lower() != "false"
 
     logo_arg = args.logo or meta.get("logo")
     logo_path = (md_path.parent / logo_arg).resolve() if (logo_arg and not Path(logo_arg).is_absolute()) else (Path(logo_arg) if logo_arg else None)
     logo_uri = image_data_uri(logo_path)
 
     content_md = md_body if show_cover else md_no_fm
-    body, has_mermaid = md_to_html_body(content_md, md_path.parent)
+    body, has_mermaid, toc_entries = md_to_html_body(content_md, md_path.parent)
     html_str = build_html(
         title=title,
         subtitle=subtitle,
@@ -545,10 +759,16 @@ def convert(md_path: Path, pdf_path: Path, args: argparse.Namespace) -> None:
         version=version,
         doc_date=doc_date,
         badge=badge,
+        doc_type_label=doc_type_label,
+        audience=audience,
+        classification=classification,
+        summary=summary,
         header_text=header_text,
         footer_text=footer_text,
         logo_uri=logo_uri,
         show_cover=show_cover,
+        show_toc=show_toc,
+        toc_entries=toc_entries,
         body=body,
         has_mermaid=has_mermaid,
         lang=lang,
@@ -578,6 +798,25 @@ def convert(md_path: Path, pdf_path: Path, args: argparse.Namespace) -> None:
         tmp_path.unlink(missing_ok=True)
 
 
+def slugify(text: str) -> str:
+    slug = re.sub(r"[^a-z0-9]+", "-", text.strip().lower()).strip("-")
+    return slug or "doc"
+
+
+def resolve_output_pdf(md_path: Path, output_pdf_arg: str | None, args: argparse.Namespace) -> Path:
+    if output_pdf_arg:
+        return Path(output_pdf_arg).resolve()
+    raw_md = md_path.read_text(encoding="utf-8")
+    meta, _ = parse_frontmatter(raw_md)
+    doc_type = args.doc_type or meta.get("doc_type")
+    app_name = args.app_name or meta.get("app_name")
+    doc_date = meta.get("date") or date.today().isoformat()
+    if doc_type and app_name:
+        filename = f"{slugify(doc_type)}_{slugify(app_name)}_{doc_date}.pdf"
+        return md_path.with_name(filename).resolve()
+    return md_path.with_suffix(".pdf").resolve()
+
+
 def main():
     parser = argparse.ArgumentParser(description="Convert Markdown to clean PDF with cover page and running header.")
     parser.add_argument("input_md", help="Path to input Markdown file")
@@ -586,11 +825,14 @@ def main():
     parser.add_argument("--subtitle", help="Cover subtitle")
     parser.add_argument("--author", help="Cover author metadata")
     parser.add_argument("--version", help="Cover & header version label")
+    parser.add_argument("--doc-type", help="Document type slug for filename (e.g., system-overview, user-manual)")
+    parser.add_argument("--app-name", help="App/system slug for filename (e.g., docms)")
     parser.add_argument("--header", help="Custom header text on content pages")
     parser.add_argument("--footer", help="Custom footer text on content pages")
     parser.add_argument("--logo", help="Optional path to custom logo image")
     parser.add_argument("--lang", choices=["id", "en"], help="Document language (id or en)")
     parser.add_argument("--no-cover", action="store_true", help="Disable the cover page")
+    parser.add_argument("--no-toc", action="store_true", help="Disable the Table of Contents page")
     args = parser.parse_args()
 
     md_path = Path(args.input_md).resolve()
@@ -598,7 +840,7 @@ def main():
         print(f"Error: Markdown file not found: {md_path}", file=sys.stderr)
         sys.exit(1)
 
-    pdf_path = Path(args.output_pdf).resolve() if args.output_pdf else md_path.with_suffix(".pdf")
+    pdf_path = resolve_output_pdf(md_path, args.output_pdf, args)
     pdf_path.parent.mkdir(parents=True, exist_ok=True)
 
     convert(md_path, pdf_path, args)

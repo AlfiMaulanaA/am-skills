@@ -18,17 +18,22 @@ Generates complete, human-readable documentation (**Markdown + PDF + verified sc
 **Core principle:** Ground every diagram, API, schema, and screenshot in real code and live runtime observation—never guess behavior, never ship blank/error screenshots, and never stop at `.md` only.
 
 **New Doc vs Revision Gate:**
-- **New Doc (Ask concise kickoff)**: If no doc exists yet for the requested scope OR the user asks for fresh docs, ask only undecided items: **Document Language** (`id` / `en` / `dual`), **UI Theme** (`light` / `dark`, if capturing web screenshots), and **Special Auth Credentials** (only if login/roles exist and weren't provided).
+- **New Doc (Ask concise kickoff)**: If no doc exists yet for the requested scope OR the user asks for fresh docs, ask only undecided items:
+  - **Document Type(s)** (single or multiple from the 7 types): `system-overview`, `feature-<slug>`, `user-manual`, `api-reference`, `deployment-guide`, `database-schema`, `release-notes`
+  - **Document Language**: `id` / `en` / `dual`
+  - **UI Theme**: `light` / `dark` (only if a selected type captures web screenshots)
+  - **Special Auth Credentials**: only if login/roles exist and weren't provided
 - **Revision Mode**: When revising an existing doc, **do NOT re-run full setup or re-capture unrelated screenshots**—edit only the requested sections/images and re-export the PDF.
 
 ---
 
-## Output Location Convention
+## Output Location & Naming Convention
 
 1. Check the project root for an existing `docs/` or `documentation/` directory (prefer existing; create `docs/` if neither exists).
-2. Create a dedicated subfolder `<docs_dir>/<scope-slug>/` (e.g., `docs/checkout/` or `docs/system-overview/`):
-   - **Single language**: `<scope-slug>.md` & `<scope-slug>.pdf` (with `_EN` or `_ID` suffix when needed)
-   - **Dual (`id` + `en`)**: `<scope-slug>_ID.{md,pdf}` and `<scope-slug>_EN.{md,pdf}` sharing `./assets/`
+2. Create a dedicated subfolder `<docs_dir>/<app-name>/` (or `<docs_dir>/<feature-slug>/` when documenting a standalone single feature). When generating **multiple types** in one run, place all `.md`/`.pdf` files in `<docs_dir>/<app-name>/` sharing one `./assets/` folder.
+3. **File Naming Format**: `<doc-type>_<app-name>_<YYYY-MM-DD>` (lowercase slug, underscore-separated; e.g., `system-overview_docms_2026-12-23.pdf`, `api-reference_docms_2026-12-23.pdf`):
+   - **Single language**: `<doc-type>_<app-name>_<YYYY-MM-DD>.md` & `.pdf` (append `_ID` or `_EN` before the extension when needed)
+   - **Dual (`id` + `en`)**: `<doc-type>_<app-name>_<YYYY-MM-DD>_ID.{md,pdf}` and `<doc-type>_<app-name>_<YYYY-MM-DD>_EN.{md,pdf}` sharing `./assets/`
    - `assets/` — Captured PNG screenshots referenced via relative paths (`./assets/...`)
 
 ---
@@ -37,40 +42,51 @@ Generates complete, human-readable documentation (**Markdown + PDF + verified sc
 
 | Phase | Goal | Mandatory Actions | Primary Tools |
 |---|---|---|---|
-| **1. Scope & Kickoff** | Confirm scope & inputs | Determine **1 Feature** vs **Full System**, **Dev Docs** vs **User Manual**, language (`id`/`en`/`dual`), UI theme, & auth | Chat, `read_file`, `run_command` |
-| **2. Gather Evidence** | Inspect code + live app | Read source/schemas/routes; start/open app, **visit key pages/features**, wait for full render, capture & visually verify PNGs + live APIs, then close tabs | `read_file`, `navigate_page`, `take_screenshot`, `list_network_requests`, `close_page` |
-| **3. Author Markdown** | Write complete `.md` | Include Overview, Mermaid Flows, **verified `./assets/*.png`**, API Reference (secrets redacted), & Schemas | `write_file` |
-| **4. Export & Verify PDF** | Build `.pdf` from `.md` | Confirm every `assets/*.png` was checked via `read_file` & embedded, then run `md_to_pdf.py` | `run_command` |
+| **1. Scope & Kickoff** | Confirm type(s) & inputs | Select 1 or more of the **7 `doc_type`s**, language (`id`/`en`/`dual`), UI theme (if UI track), & auth | Chat, `read_file`, `run_command` |
+| **2. Gather Evidence** | Collect type-appropriate evidence | Follow **Track A / B / C** per selected `doc_type` (reuse shared evidence across multi-type runs); verify PNGs & redact secrets | `read_file`, `run_command`, `navigate_page`, `take_screenshot`, `list_network_requests`, `close_page` |
+| **3. Author Markdown** | Write complete `.md`(s) | Use each type's section template in `references/doc-template.md`; compact Mermaid, full API/Schema tables | `write_file` |
+| **4. Export & Verify PDF** | Build & inspect `.pdf`(s) | Confirm every `assets/*.png` was checked via `read_file`, run `md_to_pdf.py`, and visually inspect each `.pdf` via `read_file` | `run_command`, `read_file` |
 
 ---
 
-### Phase 1: Determine Scope, Audience & Sources
-- **Scope & Mode**: Decide **Single Feature** vs **Full System**, and **Developer Docs (Default)** vs **User Manual** (clear non-technical step-by-step guide + FAQ; omit internal API/DB schemas unless requested).
-- **Running App**: If a URL is already running, use it. If local and not running yet, inspect `package.json`, `pyproject.toml`, `docker-compose.yml`, or `README.md` to start the dev server (`IsDaemon: true`), wait until ready, and stop the daemon when finished.
-- **Auth / Theme / Language**: Ask concisely once if special login credentials, Light/Dark theme, or language (`id`/`en`/`dual`) are undecided. Skip anything already answered.
+### Phase 1: Determine Scope, Types & Sources
+- **Document Type(s)**: If the user did not specify a type, present the 7 types (`system-overview`, `feature-<slug>`, `user-manual`, `api-reference`, `deployment-guide`, `database-schema`, `release-notes`) and allow picking one or multiple.
+- **Running App** *(Track A, or Track B if live API capture is needed)*: If a URL is already running, use it. If local and not running yet, inspect `package.json`, `pyproject.toml`, `docker-compose.yml`, or `README.md` to start the dev server (`IsDaemon: true`), wait until ready, and stop the daemon when finished.
+- **Auth / Theme / Language**: Ask concisely once if special login credentials, Light/Dark theme (Track A only), or language (`id`/`en`/`dual`) are undecided. Skip anything already answered.
 
-### Phase 2: Gather Real Evidence (Code + Live Browser)
-1. **Codebase Inspection**: Read entry points, routes, controllers/handlers, database models/migrations, validation schemas, and `.env.example` / config files.
-2. **Live App Inspection (`chrome-devtools` MCP)** *(MANDATORY whenever a URL or runnable web UI exists)*:
-   - Set a consistent desktop viewport (`resize_page` to `1440 × 900`). Open the URL using `navigate_page` on the existing page (avoid duplicate `about:blank` tabs).
-   - If login is required: use provided credentials; **STOP** and ask the user if SSO, 2FA, or CAPTCHA appears. Apply requested Light/Dark mode.
-   - **Autonomously discover & capture key pages/features**: Inspect navigation/sidebar/router (`take_snapshot`) and visit every relevant page/step.
-   - **Anti-Blank & Anti-Error Gate**: Before every `take_screenshot`, wait (`evaluate_script` / `wait_for`) until `"Loading..."`, spinners, and skeleton placeholders disappear and `<canvas>`/`<svg>` elements render. **Never save `404`, `403 / Access Denied`, `Unauthorized`, or `500` error pages.**
-   - **Mandatory Visual Check (`read_file`)**: Open **every** saved PNG in `assets/` with `read_file` to confirm it is crisp and non-blank before proceeding.
-   - For Developer Docs, capture live API requests (`list_network_requests`, `get_network_request`) and **redact all tokens/passwords/keys** (`Bearer <TOKEN>`).
-   - **Cleanup**: Close opened browser tabs (`close_page`) and stop any dev server daemon we started.
+### Phase 2: Gather Real Evidence (By Document Type Track)
+
+When multiple types are selected, gather shared codebase/browser evidence **once** and reuse it across all outputs.
+
+| Track | Document Types | Mandatory Sources & Actions |
+|---|---|---|
+| **Track A: Code + Live Browser** | `system-overview`, `feature-<slug>`, `user-manual` | Inspect routes/UI/models/configs + open live web UI (`chrome-devtools` MCP) at `1440×900`, apply Light/Dark theme, pass Anti-Blank/Anti-Error gate, visually verify every PNG in `assets/` via `read_file`. *(Omit internal API/DB details in `user-manual`.)* |
+| **Track B: Code + Optional Live API** | `api-reference` | Inspect all route handlers, controllers, middleware, OpenAPI/Swagger, and request/response validators. If app is running, capture live network payloads (`list_network_requests`, `get_network_request`) and **redact all secrets** (`Bearer <TOKEN>`). Browser screenshots not required. |
+| **Track C: Code / Infra / Git Only** | `database-schema`, `deployment-guide`, `release-notes` | **No browser needed.** `database-schema`: read Prisma/SQL/ORM models, migrations, indexes, enums. `deployment-guide`: read `Dockerfile`, `docker-compose*`, `.env.example`, CI/CD workflows, backup scripts. `release-notes`: read `git log`, tags, `CHANGELOG.md`, and migration diffs. |
+
+For Track A live browser inspection (`chrome-devtools` MCP):
+- Use `navigate_page` on the existing page (avoid duplicate `about:blank` tabs); **STOP** and ask the user if SSO, 2FA, or CAPTCHA appears.
+- **Anti-Blank & Anti-Error Gate**: Wait (`evaluate_script` / `wait_for`) until `"Loading..."`, spinners, and skeleton placeholders disappear and `<canvas>`/`<svg>` elements render. **Never save `404`, `403`, `Unauthorized`, or `500` error pages.**
+- **Cleanup**: Close opened browser tabs (`close_page`) and stop any dev server daemon we started.
 
 ### Phase 3: Author Complete Markdown
-Write `<docs_dir>/<scope-slug>/<scope-slug>.md` using [references/doc-template.md](./references/doc-template.md) (include `lang: id|en`, `title`, `subtitle`, `author`, `version`, `header`, `footer`, and optional `logo` in YAML frontmatter).
+Write `<docs_dir>/<scope-slug>/<doc-type>_<app-name>_<YYYY-MM-DD>.md` using [references/doc-template.md](./references/doc-template.md) (include `lang: id|en`, `doc_type`, `app_name`, `date`, `title`, `subtitle`, `author`, `version`, `header`, `footer`, `toc: true`, and optional `logo` in YAML frontmatter).
+- **Mermaid Diagram Sizing**: Prefer `flowchart LR` or split large workflows into focused diagrams (< 10–12 nodes each) so diagrams never overflow or clip on A4 pages.
+- **API Reference Completeness**: List **every** endpoint/method in its own dedicated row (never merge multiple routes like `/api/packs, /api/codes, /api/templates` into a single row) and include concrete **Request Body** and **Response (`200 OK`)** JSON examples (with secrets redacted) for core endpoints.
+- **Data & Schema Completeness**: Include explicit column **Type** and **Constraints** in database model tables, plus a **Payload / Config Schema** section.
+- **Closing Section**: End the document with a **Document Control & Revision History** section (version, date, author, summary of changes, and maintainer contact) so the final page concludes cleanly.
+- **Fenced Code Blocks**: Place ` ```json ` / ` ```bash ` blocks unindented at column 0 (or cleanly indented) and never leave raw backtick artifacts.
 
 ### Phase 4: Generate & Verify PDF
 Confirm every PNG in `assets/` was visually verified with `read_file` and embedded in `.md`, then run via `python3` (never bare path):
 
 ```bash
-python3 ~/.gemini/config/plugins/am-skills/skills/dev-docs/scripts/md_to_pdf.py <docs_dir>/<scope-slug>/<scope-slug>.md
+python3 ~/.gemini/config/plugins/am-skills/skills/dev-docs/scripts/md_to_pdf.py <docs_dir>/<scope-slug>/<doc-type>_<app-name>_<YYYY-MM-DD>.md
 ```
 
-Verify both `.md` and `.pdf` exist and are non-empty.
+`md_to_pdf.py` automatically generates a **Cover Page** followed by a dedicated **1-page Table of Contents (Daftar Isi)** (`toc: true` default; use `--no-toc` to disable).
+
+Verify both `.md` and `.pdf` exist and are non-empty, then **open the generated `.pdf` with `read_file` (`DocumentOptions`)** to visually confirm there are no blank pages, cut-off Mermaid diagrams, or broken code blocks before finishing.
 
 ---
 
@@ -82,3 +98,4 @@ Verify both `.md` and `.pdf` exist and are non-empty.
 | *"Reading code is faster than opening `localhost:3000`"* | Static code misses real UI appearance and runtime payloads. Open/start the app whenever a web UI exists. |
 | *"Save screenshots to `/tmp` or artifact dir"* | Relative `./assets/` inside `<docs_dir>/<scope-slug>/` keeps `.md` and `.pdf` portable in the repo. |
 | *"Skip `read_file` on screenshots to save turns"* | Skeleton/loading or `404`/`403` screenshots slip through without `read_file` inspection. Check every PNG. |
+| *"Skip `read_file` on the final `.pdf`"* | Cut-off Mermaid diagrams, blank pages, or broken code fences only show up when you visually inspect the rendered PDF. |

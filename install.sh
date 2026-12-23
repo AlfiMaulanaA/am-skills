@@ -9,7 +9,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PLUGIN_NAME="am-skills"
-SKILLS=("web-quiz-assistant" "dev-docs" "iot-product-manual" "iot-product-protocol" "iot-product-device" "iot-product-kicad" "iot-product-video-demo")
+SKILLS=("web-quiz-assistant" "dev-docs" "iot-product-manual" "iot-product-protocol" "iot-product-device" "iot-product-video-demo" "software-video-demo")
 
 MODE="symlink"
 CHECK_ONLY=false
@@ -64,12 +64,6 @@ else
   echo "[WARN] No Chrome/Chromium binary found in PATH (needed by chrome-devtools MCP and PDF export)"
 fi
 
-if command -v kicad-cli >/dev/null 2>&1; then
-  echo "[OK] kicad-cli: $(kicad-cli --version 2>&1)"
-else
-  echo "[WARN] kicad-cli not found in PATH (optional, required for iot-product-kicad)"
-fi
-
 if [[ "$MISSING" -ne 0 ]]; then
   echo ""
   echo "Please install Node.js (v18+) and Google Chrome/Chromium, then configure chrome-devtools MCP."
@@ -93,7 +87,7 @@ if [[ "$MODE" == "copy" ]]; then
 else
   ln -sfn "$SCRIPT_DIR" "$PLUGIN_DEST"
 fi
-echo "[PLUGIN INSTALLED] $PLUGIN_DEST (provides am-skills:dev-docs, am-skills:web-quiz-assistant, am-skills:iot-product-manual, am-skills:iot-product-protocol, am-skills:iot-product-device, am-skills:iot-product-kicad, am-skills:iot-product-video-demo)"
+echo "[PLUGIN INSTALLED] $PLUGIN_DEST (provides am-skills:dev-docs, am-skills:web-quiz-assistant, am-skills:iot-product-manual, am-skills:iot-product-protocol, am-skills:iot-product-device, am-skills:iot-product-video-demo, am-skills:software-video-demo)"
 
 # 2. Clean up legacy/flat symlinks so Antigravity loads skills via the plugin namespace (am-skills:*)
 for legacy in \

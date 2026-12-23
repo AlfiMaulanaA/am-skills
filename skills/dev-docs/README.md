@@ -6,12 +6,12 @@ Automated documentation generator for **any software feature or full system**. C
 
 ## Features
 
-- **Flexible Scope & Audience**: Supports **Single Feature** or **Full System** documentation in either **Developer Docs** (architecture, routes, API payloads, DB schemas) or **User Manual** mode (step-by-step non-technical guide + FAQ).
+- **7 Document Types (Single or Multi-Type Run)**: Supports `system-overview`, `feature-<slug>`, `user-manual`, `api-reference`, `deployment-guide`, `database-schema`, and `release-notes` — each with its own evidence track (Code+Browser, Code+API, or Code/Infra/Git-only). If unspecified, prompts the user to pick one or multiple types.
 - **Live Browser Capture (`chrome-devtools` MCP)**: Sets a consistent `1440 × 900` viewport, supports Light/Dark UI themes, captures key pages/flows, and records live REST/GraphQL network requests with automatic credential/token redaction (`Bearer <TOKEN>`).
 - **Anti-Blank & Anti-Error Screenshot Gate**: Waits for `"Loading..."`, spinners, skeleton placeholders, and `<canvas>`/`<svg>` elements to finish rendering, rejects `404`/`403`/`500` pages, and visually verifies every saved PNG via `read_file` before embedding.
 - **Language Support**: Generates **Indonesian (`id`)**, **English (`en`)**, or **Dual (`id` + `en`)** documents sharing the same `./assets/` screenshots.
 - **Revision Mode**: When revising existing documentation, edits only the requested sections or affected screenshots without re-running unrelated setup.
-- **Zero-Dependency PDF Export (`scripts/md_to_pdf.py`)**: Converts Markdown + Mermaid diagrams + relative images into clean styled PDFs with an optional cover page, custom header/footer, and logo via headless Chrome/Chromium.
+- **Zero-Dependency PDF Export (`scripts/md_to_pdf.py`)**: Converts Markdown + Mermaid diagrams + relative images into clean styled PDFs with an optional cover page, a dedicated **1-page Table of Contents (Daftar Isi)**, custom header/footer, and logo via headless Chrome/Chromium.
 
 ---
 
@@ -19,7 +19,7 @@ Automated documentation generator for **any software feature or full system**. C
 
 1. **Scope & Kickoff**: Confirm Single Feature vs Full System, Developer Docs vs User Manual, language (`id`/`en`/`dual`), UI theme (`light`/`dark`), and special auth credentials if needed.
 2. **Gather Evidence**: Inspect codebase routes/models/configs, open or start the web app, capture and visually verify screenshots in `assets/`, and record redacted API specs.
-3. **Author Markdown**: Write `<scope-slug>.md` using [references/doc-template.md](./references/doc-template.md) with YAML frontmatter, Mermaid flow diagrams, relative `./assets/*.png` links, API tables, and schemas.
+3. **Author Markdown**: Write `<doc-type>_<app-name>_<YYYY-MM-DD>.md` using [references/doc-template.md](./references/doc-template.md) with YAML frontmatter, Mermaid flow diagrams, relative `./assets/*.png` links, API tables, and schemas.
 4. **Export & Verify PDF**: Run `scripts/md_to_pdf.py` and confirm both `.md` and `.pdf` exist and are non-empty.
 
 ---
@@ -46,9 +46,9 @@ Automatically detects `docs/` or `documentation/` at the project root (creates `
 
 ```text
 docs/
-  <scope-slug>/               # e.g., checkout/ or system-overview/
-    <scope-slug>.md           # or _ID.md + _EN.md for dual language
-    <scope-slug>.pdf          # or _ID.pdf + _EN.pdf
+  <scope-slug>/                                # e.g., checkout/ or system-overview/
+    <doc-type>_<app-name>_<YYYY-MM-DD>.md      # or _ID.md + _EN.md for dual language
+    <doc-type>_<app-name>_<YYYY-MM-DD>.pdf     # e.g., system-overview_docms_2026-12-23.pdf
     assets/
       01-overview.png
       02-flow.png
@@ -78,7 +78,7 @@ python3 skills/dev-docs/scripts/md_to_pdf.py path/to/doc.md \
   --logo path/to/logo.png
 ```
 
-Available flags: `--lang {id,en}`, `--title`, `--subtitle`, `--author`, `--version`, `--header`, `--footer`, `--logo`, `--no-cover` (or configure via YAML frontmatter in the `.md` file).
+Available flags: `--lang {id,en}`, `--title`, `--subtitle`, `--author`, `--version`, `--header`, `--footer`, `--logo`, `--no-cover`, `--no-toc` (or configure via YAML frontmatter in the `.md` file).
 
 ---
 
