@@ -197,6 +197,31 @@ def find_chrome() -> str:
     raise RuntimeError("Google Chrome or Chromium not found in PATH.")
 
 
+def _strip_yaml_inline_comment(val: str) -> str:
+    """Strip unquoted `# ...` YAML comments while preserving `#` inside quotes."""
+    val = val.strip()
+    if not val:
+        return ""
+    if val[0] in ('"', "'"):
+        q = val[0]
+        i = 1
+        while i < len(val):
+            if val[i] == "\\" and q == '"' and i + 1 < len(val):
+                i += 2
+                continue
+            if val[i] == q:
+                return val[1:i]
+            i += 1
+        return val[1:]
+    # Unquoted value: strip `#` preceded by whitespace (or leading `#`)
+    if val.startswith("#"):
+        return ""
+    m = re.search(r"\s+#", val)
+    if m:
+        val = val[: m.start()].rstrip()
+    return val
+
+
 def parse_frontmatter(md_text: str) -> tuple[dict, str]:
     meta = {}
     lines = md_text.splitlines()
@@ -208,9 +233,9 @@ def parse_frontmatter(md_text: str) -> tuple[dict, str]:
                 break
         if end_idx is not None:
             for raw in lines[1:end_idx]:
-                if ":" in raw:
+                if ":" in raw and not raw.lstrip().startswith("#"):
                     k, v = raw.split(":", 1)
-                    meta[k.strip().lower()] = v.strip().strip('"').strip("'")
+                    meta[k.strip().lower()] = _strip_yaml_inline_comment(v)
             md_text = "\n".join(lines[end_idx + 1 :]).lstrip("\n")
     return meta, md_text
 
@@ -886,6 +911,9 @@ def validate_directory(
 ) -> tuple[bool, list[str], list[str]]:
     """Validate all `.pdf` and `.zip` deliverables under the 5 DocMS pack subdirectories."""
     root_dir = Path(root_dir).resolve()
+    if not root_dir.exists() or not root_dir.is_dir():
+        return False, [], [f"Directory not found: {root_dir}"]
+
     products = known_products if known_products is not None else KNOWN_DOCMS_PRODUCTS
     valid_files: list[str] = []
     errors: list[str] = []
@@ -894,10 +922,10 @@ def validate_directory(
         pack_dir = root_dir / pack
         if not pack_dir.exists():
             continue
-        for f in sorted(pack_dir.iterdir()):
+        for f in sorted(pack_dir.rglob("*")):
             if not f.is_file() or f.suffix.lower() not in (".pdf", ".zip"):
                 continue
-            rel = f"{pack}/{f.name}"
+            rel = str(f.relative_to(root_dir))
             if f.stat().st_size == 0:
                 errors.append(f"{rel}: empty (0 bytes)")
                 continue
@@ -906,6 +934,9 @@ def validate_directory(
                 errors.append(f"{rel}: {'; '.join(errs)}")
             else:
                 valid_files.append(rel)
+
+    if not valid_files and not errors:
+        errors.append(f"No DocMS deliverables (.pdf/.zip) found under {root_dir}")
 
     return len(errors) == 0, valid_files, errors
 
@@ -938,9 +969,21 @@ def package_zip(
                     f"{rel}: uses [Variant] token '{parsed['variant']}' — DocMS server bulk import omits knownProducts; "
                     "use single-file upload with variant selection or re-export with --variant-in-name."
                 )
+            elif parsed.get("product") not in products and "_" in str(parsed.get("product", "")):
+                warnings.append(
+                    f"{rel}: parsed product '{parsed['product']}' is not in default KNOWN_DOCMS_PRODUCTS and contains '_' — "
+                    "if this includes a variant, DocMS bulk import may misread the product slug (use --variant-in-name)."
+                )
             zf.write(fpath, arcname=rel)
             included.append(rel)
     return out_zip, included, warnings
+
+
+def _select_content_md(md_no_fm: str, md_body: str, show_cover: bool, layout: str) -> str:
+    """Strip leading `# Title` when Cover Page or compact hero banner already renders the title."""
+    if show_cover or layout in ("brochure", "datasheet"):
+        return md_body
+    return md_no_fm
 
 
 def resolve_output_pdf(md_path: Path, output_pdf_arg: str | None, args: argparse.Namespace) -> Path:
@@ -1020,7 +1063,7 @@ def convert(md_path: Path, pdf_path: Path, args: argparse.Namespace) -> None:
             raise FileNotFoundError(f"Mermaid JS file not found: {mp}")
         mermaid_js_content = mp.read_text(encoding="utf-8")
 
-    content_md = md_body if (show_cover and layout == "standard") else md_no_fm
+    content_md = _select_content_md(md_no_fm, md_body, show_cover=show_cover, layout=layout)
     body, has_mermaid, toc_entries = md_to_html_body(content_md, md_path.parent)
     html_str = build_html(
         title=title,
@@ -1115,7 +1158,11 @@ def main():
         if not args.source_dir:
             print("Error: --source-dir is required with --package-zip", file=sys.stderr)
             sys.exit(1)
-        zip_path, included, warnings = package_zip(Path(args.source_dir), Path(args.package_zip))
+        try:
+            zip_path, included, warnings = package_zip(Path(args.source_dir), Path(args.package_zip))
+        except ValueError as exc:
+            print(f"Error: {exc}", file=sys.stderr)
+            sys.exit(1)
         print(f"Packaged {len(included)} deliverable(s) into {zip_path}")
         for w in warnings:
             print(f"[WARN] {w}", file=sys.stderr)

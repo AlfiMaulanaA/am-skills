@@ -107,3 +107,60 @@ def test_validate_dir_and_package_zip_exclude_md_and_catch_bad_files(tmp_path):
     (pack5 / "PTU_RM_RegisterMap_v1.0_20261228.pdf").write_bytes(b"")
     ok2, _, errors2 = mod.validate_directory(tmp_path)
     assert not ok2 and len(errors2) == 2
+
+
+def test_parse_frontmatter_strips_inline_yaml_comments_but_keeps_quoted_hex():
+    mod = _load()
+    sample = (
+        "---\n"
+        'docms_variant: "" # optional (or pass --variant-in-name)\n'
+        "docms_code: BR # BR | DS | CAT\n"
+        "lang: en # or id\n"
+        'accent: "#2563eb" # brand blue\n'
+        "orientation: landscape # wide tables\n"
+        "layout: brochure # flyer layout\n"
+        "---\n# Hero Title\nBody text\n"
+    )
+    meta, body = mod.parse_frontmatter(sample)
+    assert meta["docms_variant"] == ""
+    assert meta["docms_code"] == "BR"
+    assert meta["lang"] == "en"
+    assert meta["accent"] == "#2563eb"
+    assert meta["orientation"] == "landscape"
+    assert meta["layout"] == "brochure"
+    assert "# Hero Title" in body
+
+
+def test_validate_dir_fails_on_missing_empty_and_nested_bad_files_and_brochure_single_h1(tmp_path):
+    mod = _load()
+    # Nonexistent & empty directories MUST fail
+    ok_missing, _, errs_missing = mod.validate_directory(tmp_path / "does-not-exist")
+    assert not ok_missing and errs_missing
+    empty_dir = tmp_path / "empty"
+    empty_dir.mkdir()
+    ok_empty, _, errs_empty = mod.validate_directory(empty_dir)
+    assert not ok_empty and errs_empty
+
+    # Nested invalid file inside pack subdir MUST be caught
+    nested = empty_dir / "05_Engineering_Source" / "sub"
+    nested.mkdir(parents=True)
+    (nested / "bad.pdf").write_bytes(b"%PDF")
+    ok_nested, _, errs_nested = mod.validate_directory(empty_dir)
+    assert not ok_nested and any("bad.pdf" in e for e in errs_nested)
+
+    # Custom product slug with variant triggers bulk-import warning in package_zip
+    custom_dir = tmp_path / "custom"
+    p5 = custom_dir / "05_Engineering_Source"
+    p5.mkdir(parents=True)
+    (p5 / "Solar_Edge_Pro_RM_Register-Map_v1.0_20261228.pdf").write_bytes(b"%PDF-1.4")
+    _, _, warnings = mod.package_zip(custom_dir, tmp_path / "custom.zip")
+    assert len(warnings) == 1
+
+    # Brochure layout strips leading H1 so there is only 1 <h1> in rendered HTML
+    md_file = tmp_path / "PTU_BR_Brochure_v1.0_20261228.md"
+    md_file.write_text("---\ndocms_product: PTU\ndocms_code: BR\nlayout: brochure\ntitle: PTU\n---\n# PTU\n\n## Features\n- Fast\n", encoding="utf-8")
+    raw = md_file.read_text(encoding="utf-8")
+    _, no_fm = mod.parse_frontmatter(raw)
+    _, md_body = mod.extract_first_h1(no_fm)
+    content_md = mod._select_content_md(no_fm, md_body, show_cover=True, layout="brochure")
+    assert "# PTU" not in content_md

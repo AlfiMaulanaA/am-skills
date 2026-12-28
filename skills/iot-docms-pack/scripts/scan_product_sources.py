@@ -68,9 +68,10 @@ DOCMS_TAXONOMY: list[dict] = [
 
 MODEL_3D_EXTS = {".glb", ".gltf", ".obj", ".stl", ".fbx"}
 RAW_CAD_EXTS = {".step", ".stp", ".iges", ".igs", ".sldprt", ".sldasm", ".f3d", ".dwg", ".dxf"}
-KICAD_PCB_EXTS = {".kicad_sch", ".kicad_pcb", ".sch", ".brd", ".gbr", ".drl", ".kicad_pro"}
+KICAD_PCB_EXTS = {".kicad_sch", ".kicad_pcb", ".sch", ".brd", ".gbr", ".drl", ".kicad_pro", ".pcbdoc", ".schdoc", ".gerber"}
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".svg"}
-DOC_DATA_EXTS = {".pdf", ".csv", ".xlsx", ".xls", ".docx", ".md"}
+DOC_DATA_EXTS = {".pdf", ".csv", ".xlsx", ".xls", ".docx", ".md", ".txt", ".json", ".xml", ".log", ".html"}
+CODE_CONFIG_EXTS = {".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".py", ".ini", ".toml", ".lock", ".yaml", ".yml", ".css", ".scss"}
 IGNORED_DIRS = {"node_modules", ".next", ".git", "__pycache__", ".pytest_cache", ".worktrees", "dist", "build"}
 
 
@@ -280,6 +281,15 @@ def parse_product_manifest(manifest_path: Path) -> dict:
     }
 
 
+def _device_dedup_key(item: dict) -> tuple[str, str]:
+    prof = item.get("profile", {}) if isinstance(item, dict) else {}
+    topic = str(prof.get("topic", "")).strip().lower()
+    raw_name = str(prof.get("name", "")).strip().lower()
+    norm_name = re.sub(r"^dummy[\s_-]+", "", raw_name)
+    pn = str(prof.get("part_number", "")).strip().lower()
+    return (topic, norm_name or pn)
+
+
 def collect_installed_devices(app_dir: Path) -> dict:
     modbus = _load_json_list(app_dir / "installed_devices_modbus.json")
     generic = _load_json_list(app_dir / "installed_devices.json")
@@ -287,16 +297,26 @@ def collect_installed_devices(app_dir: Path) -> dict:
     deploy_modbus = _load_json_list(app_dir / "deploy" / "installed_devices_modbus.json")
     seed_devices = extract_seed_devices(app_dir / "scripts" / "seed-devices.js")
 
+    primary = modbus + generic + modular
+    seen_keys = {_device_dedup_key(item) for item in primary if isinstance(item, dict)}
+
     extra_pollers: dict[str, list] = {}
+    unique_extra: list[dict] = []
     poller_dir = app_dir / "deploy" / "installed_devices"
     if poller_dir.exists():
         for f in sorted(poller_dir.glob("*.json")):
             lst = _load_json_list(f)
             if lst:
                 extra_pollers[f.name] = lst
+                for item in lst:
+                    if not isinstance(item, dict):
+                        continue
+                    k = _device_dedup_key(item)
+                    if k not in seen_keys:
+                        seen_keys.add(k)
+                        unique_extra.append(item)
 
-    primary = modbus + generic + modular
-    total = len(primary) + len(seed_devices) + sum(len(v) for v in extra_pollers.values())
+    total = len(primary) + len(seed_devices) + len(unique_extra)
     return {
         "modbus": modbus,
         "generic": generic,
@@ -304,9 +324,22 @@ def collect_installed_devices(app_dir: Path) -> dict:
         "deploy_modbus": deploy_modbus,
         "seed_devices": seed_devices,
         "extra_pollers": extra_pollers,
+        "unique_extra": unique_extra,
         "primary": primary,
         "total": total,
     }
+
+
+def find_snmp_seed_path(app_dir: Path) -> Path | None:
+    direct = app_dir / "snmp-config.seed.json"
+    if direct.exists():
+        return direct
+    proto_dir = app_dir / "protocol_out"
+    if proto_dir.exists():
+        candidates = sorted(proto_dir.rglob("snmp-config.seed.json"))
+        if candidates:
+            return candidates[0]
+    return None
 
 
 def parse_snmp_seed(seed_path: Path) -> dict | None:
@@ -393,25 +426,28 @@ def _scan_files_by_category(root_dir: Path | None, max_depth: int = 5) -> dict[s
             buckets["models_3d"].append(rel)
         elif ext in RAW_CAD_EXTS:
             buckets["raw_cad"].append(rel)
-        elif ext in KICAD_PCB_EXTS:
+        elif ext in KICAD_PCB_EXTS or (ext == ".zip" and any(k in name_low for k in ("pcb", "gerber", "kicad", "altium", "eagle"))):
             buckets["kicad_pcb"].append(rel)
         elif ext in IMAGE_EXTS:
             buckets["images"].append(rel)
         elif ext in DOC_DATA_EXTS:
             buckets["docs_data"].append(rel)
 
-        if any(k in name_low for k in ("wiring", "schematic", "sld", "panel-layout", "electrical")):
-            buckets["wiring_hints"].append(rel)
-        if any(k in name_low for k in ("pinout", "gpio", "connector")):
-            buckets["pinout_hints"].append(rel)
-        if any(k in name_low for k in ("work-instruction", "sop", "assembly", "qc-", "quality-control")):
-            buckets["wi_qc_hints"].append(rel)
-        if any(k in name_low for k in ("bom", "boq", "spare", "parts-list")):
-            buckets["bom_hints"].append(rel)
-        if any(k in name_low for k in ("test-report", "junit", "vitest", "pytest", "burn-in")):
-            buckets["test_logs"].append(rel)
-        if any(k in name_low for k in ("addendum", "delta", "override-notes")):
-            buckets["delta_hints"].append(rel)
+        # Skip code/config files for documentary evidence hints (prevents e.g. vitest.config.ts -> TEST: READY_AUTO)
+        is_code_or_cfg = ext in CODE_CONFIG_EXTS or ".config." in name_low or name_low.endswith(".config")
+        if not is_code_or_cfg and ext in (DOC_DATA_EXTS | IMAGE_EXTS | KICAD_PCB_EXTS | {".zip"}):
+            if any(k in name_low for k in ("wiring", "schematic", "sld", "panel-layout", "electrical")):
+                buckets["wiring_hints"].append(rel)
+            if any(k in name_low for k in ("pinout", "gpio", "connector")):
+                buckets["pinout_hints"].append(rel)
+            if any(k in name_low for k in ("work-instruction", "sop", "assembly", "qc-", "quality-control")):
+                buckets["wi_qc_hints"].append(rel)
+            if any(k in name_low for k in ("bom", "boq", "spare", "parts-list")):
+                buckets["bom_hints"].append(rel)
+            if any(k in name_low for k in ("test-report", "junit", "vitest", "pytest", "burn-in")):
+                buckets["test_logs"].append(rel)
+            if any(k in name_low for k in ("addendum", "delta", "override-notes")):
+                buckets["delta_hints"].append(rel)
     return buckets
 
 
@@ -445,7 +481,8 @@ def scan_sources(
     pkg = _load_json(app_dir / "package.json") or {}
     manifest = parse_product_manifest(app_dir / "product.manifest.ts")
     devices = collect_installed_devices(app_dir)
-    snmp = parse_snmp_seed(app_dir / "snmp-config.seed.json")
+    snmp_path = find_snmp_seed_path(app_dir)
+    snmp = parse_snmp_seed(snmp_path) if snmp_path else None
 
     has_pkg = (app_dir / "package.json").exists()
     has_manifest = (app_dir / "product.manifest.ts").exists()
@@ -467,7 +504,7 @@ def scan_sources(
 
     all_3d = app_assets["models_3d"] + extra_assets["models_3d"]
     all_raw_cad = app_assets["raw_cad"] + extra_assets["raw_cad"]
-    all_kicad = extra_assets["kicad_pcb"] + fw_assets["kicad_pcb"]
+    all_kicad = app_assets["kicad_pcb"] + extra_assets["kicad_pcb"] + fw_assets["kicad_pcb"]
     all_images = extra_assets["images"]
     all_wiring = extra_assets["wiring_hints"] + all_kicad
     all_pinout = extra_assets["pinout_hints"] + fw_assets["pinout_hints"] + all_kicad
@@ -867,13 +904,22 @@ def extract_data(app_dir: Path, kinds: list[str], sibling_apps_dir: Path | None 
 
     if "EL" in req:
         devs = collect_installed_devices(app_dir)
+        combined_json = devs["primary"] + devs["unique_extra"]
         out.append("## EL — Equipment & Installed Devices Extract")
-        out.append(f"Total devices: **{devs['total']}** (primary JSON: {len(devs['primary'])}, seed-devices.js: {len(devs['seed_devices'])})")
+        out.append(
+            f"Total devices: **{devs['total']}** (primary JSON: {len(devs['primary'])}, "
+            f"unique deploy JSON: {len(devs['unique_extra'])}, seed-devices.js: {len(devs['seed_devices'])})"
+        )
+        if devs["deploy_modbus"] and len(devs["deploy_modbus"]) != len(devs["modbus"]):
+            out.append(
+                f"\n> **Root vs Deploy Discrepancy:** `installed_devices_modbus.json` ({len(devs['modbus'])}) "
+                f"differs from `deploy/installed_devices_modbus.json` ({len(devs['deploy_modbus'])})."
+            )
         out.append("")
-        if devs["primary"]:
+        if combined_json:
             out.append("| No. | Name | Part Number | Manufacturer | Protocol | Address / Bus | MQTT Topic | Interval |")
             out.append("|---|---|---|---|---|---|---|---|")
-            for idx, item in enumerate(devs["primary"], 1):
+            for idx, item in enumerate(combined_json, 1):
                 prof = item.get("profile", {}) if isinstance(item, dict) else {}
                 ps = item.get("protocol_setting", {}) if isinstance(item, dict) else {}
                 if ps.get("ip_address"):
@@ -899,7 +945,8 @@ def extract_data(app_dir: Path, kinds: list[str], sibling_apps_dir: Path | None 
             out.append("")
 
     if "RM" in req:
-        snmp = parse_snmp_seed(app_dir / "snmp-config.seed.json")
+        snmp_path = find_snmp_seed_path(app_dir)
+        snmp = parse_snmp_seed(snmp_path) if snmp_path else None
         out.append("## RM — Register Map & SNMP OID Extract")
         if not snmp:
             out.append("_No `snmp-config.seed.json` found._\n")

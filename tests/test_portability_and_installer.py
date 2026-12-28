@@ -50,11 +50,15 @@ def test_install_sh_copy_excludes_git_and_caches(tmp_path):
 
 def test_install_sh_multi_agent_targets(tmp_path):
     env = {**os.environ, "HOME": str(tmp_path)}
-    subprocess.run(["bash", str(ROOT / "install.sh"), "--target", "agents"], env=env, check=True, capture_output=True)
-    subprocess.run(["bash", str(ROOT / "install.sh"), "--target", "claude"], env=env, check=True, capture_output=True)
+    subprocess.run(["bash", str(ROOT / "install.sh"), "--copy", "--target", "all"], env=env, check=True, capture_output=True)
     for skill in EXPECTED_SKILLS:
         assert (tmp_path / ".agents" / "skills" / skill / "SKILL.md").exists()
         assert (tmp_path / ".claude" / "skills" / skill / "SKILL.md").exists()
+        assert (tmp_path / ".cursor" / "skills" / skill / "SKILL.md").exists()
+        assert (tmp_path / ".gemini" / "skills" / skill / "SKILL.md").exists()
+        assert (tmp_path / ".config" / "opencode" / "skills" / skill / "SKILL.md").exists()
+        assert (tmp_path / ".gemini" / "config" / "plugins" / "am-skills" / "skills" / skill / "SKILL.md").exists()
+        assert not (tmp_path / ".agents" / "skills" / skill / "__pycache__").exists()
 
 
 def test_install_sh_check_reports_video_prereqs(tmp_path):
