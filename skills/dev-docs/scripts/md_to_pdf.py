@@ -16,6 +16,7 @@ Usage:
 import argparse
 import base64
 import html
+import os
 import re
 import shutil
 import subprocess
@@ -102,6 +103,15 @@ def inline_format(text: str, base_dir: Path) -> str:
     return escaped
 
 
+def split_md_table_row(row: str) -> list[str]:
+    stripped = row.strip()
+    if stripped.startswith("|"):
+        stripped = stripped[1:]
+    if stripped.endswith("|") and not stripped.endswith(r"\|"):
+        stripped = stripped[:-1]
+    return [c.strip().replace(r"\|", "|") for c in re.split(r"(?<!\\)\|", stripped)]
+
+
 def md_to_html_body(md_text: str, base_dir: Path) -> tuple[str, bool, list[tuple[int, str, str]]]:
     lines = md_text.splitlines()
     out = []
@@ -164,15 +174,11 @@ def md_to_html_body(md_text: str, base_dir: Path) -> tuple[str, bool, list[tuple
             continue
 
         if "|" in line and i + 1 < len(lines) and re.match(r"^\s*\|?[\s:-]+\|", lines[i + 1]):
-            def _split_row(r: str) -> list[str]:
-                r = r.strip().strip("|")
-                return [c.strip() for c in r.split("|")]
-
-            headers = _split_row(line)
+            headers = split_md_table_row(line)
             i += 2
             rows = []
             while i < len(lines) and "|" in lines[i] and lines[i].strip():
-                rows.append(_split_row(lines[i]))
+                rows.append(split_md_table_row(lines[i]))
                 i += 1
             thead = "".join(f"<th>{inline_format(h, base_dir)}</th>" for h in headers)
             tbody = ""
@@ -392,6 +398,7 @@ def build_html(
     has_mermaid: bool,
     lang: str = "en",
     palette: dict[str, str] | None = None,
+    mermaid_js_content: str | None = None,
 ) -> str:
     p = palette or resolve_palette("light", "#2563eb")
     is_dark = p["is_dark"] == "1"
@@ -415,8 +422,12 @@ def build_html(
     mermaid_script = ""
     if has_mermaid:
         m_theme = "'dark'" if is_dark else "'base'"
+        if mermaid_js_content:
+            mermaid_loader = f"<script>\n{mermaid_js_content}\n</script>"
+        else:
+            mermaid_loader = '<script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>'
         mermaid_script = f"""
-<script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
+{mermaid_loader}
 <script>
   if (window.mermaid) {{
     mermaid.initialize({{
@@ -838,6 +849,14 @@ def convert(md_path: Path, pdf_path: Path, args: argparse.Namespace) -> None:
     logo_path = (md_path.parent / logo_arg).resolve() if (logo_arg and not Path(logo_arg).is_absolute()) else (Path(logo_arg) if logo_arg else None)
     logo_uri = image_data_uri(logo_path)
 
+    mermaid_js_arg = getattr(args, "mermaid_js", None) or os.environ.get("MERMAID_JS_PATH")
+    mermaid_js_content = None
+    if mermaid_js_arg:
+        mermaid_js_path = Path(mermaid_js_arg).expanduser().resolve()
+        if not mermaid_js_path.exists():
+            raise FileNotFoundError(f"Mermaid JS file not found: {mermaid_js_path}")
+        mermaid_js_content = mermaid_js_path.read_text(encoding="utf-8")
+
     content_md = md_body if show_cover else md_no_fm
     body, has_mermaid, toc_entries = md_to_html_body(content_md, md_path.parent)
     html_str = build_html(
@@ -861,6 +880,7 @@ def convert(md_path: Path, pdf_path: Path, args: argparse.Namespace) -> None:
         has_mermaid=has_mermaid,
         lang=lang,
         palette=palette,
+        mermaid_js_content=mermaid_js_content,
     )
 
     with tempfile.NamedTemporaryFile("w", suffix=".html", delete=False, encoding="utf-8") as tmp:
@@ -868,13 +888,14 @@ def convert(md_path: Path, pdf_path: Path, args: argparse.Namespace) -> None:
         tmp_path = Path(tmp.name)
 
     try:
+        budget_ms = 10000 if has_mermaid else 5000
         cmd = [
             chrome,
             "--headless",
             "--disable-gpu",
             "--no-sandbox",
             "--no-pdf-header-footer",
-            "--virtual-time-budget=5000",
+            f"--virtual-time-budget={budget_ms}",
             f"--print-to-pdf={pdf_path.resolve()}",
             tmp_path.resolve().as_uri(),
         ]
@@ -901,7 +922,9 @@ def resolve_output_pdf(md_path: Path, output_pdf_arg: str | None, args: argparse
     app_name = args.app_name or meta.get("app_name")
     doc_date = meta.get("date") or date.today().isoformat()
     if doc_type and app_name:
-        filename = f"{slugify(doc_type)}_{slugify(app_name)}_{doc_date}.pdf"
+        suffix_match = re.search(r"_(ID|EN)$", md_path.stem, re.IGNORECASE)
+        lang_suffix = f"_{suffix_match.group(1).upper()}" if suffix_match else ""
+        filename = f"{slugify(doc_type)}_{slugify(app_name)}_{doc_date}{lang_suffix}.pdf"
         return md_path.with_name(filename).resolve()
     return md_path.with_suffix(".pdf").resolve()
 
@@ -924,6 +947,7 @@ def main():
     parser.add_argument("--accent", help="Accent color hex (e.g. #10b981) or preset (blue, emerald, violet, amber, rose, cyan, slate)")
     parser.add_argument("--no-cover", action="store_true", help="Disable the cover page")
     parser.add_argument("--no-toc", action="store_true", help="Disable the Table of Contents page")
+    parser.add_argument("--mermaid-js", help="Optional local mermaid.min.js path for offline rendering (or MERMAID_JS_PATH env)")
     args = parser.parse_args()
 
     md_path = Path(args.input_md).resolve()
