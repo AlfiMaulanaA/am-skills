@@ -49,9 +49,9 @@ Save outputs inside `docs/` (or `documentation/` if preferred) under `<docs_dir>
    - **Target Product App**: Which product in `apps/<product>/` (e.g., `smartrack-customer`, `smartrack`, `powermeter`, `container-20ft`)?
    - **Document Language**: **Indonesian (`id`)**, **English (`en`)**, or **Dual (`id` + `en`)**? *(Default: `id`.)*
 2. **Parse Protocol Sources**:
-   - Run the bundled deterministic parser on `snmp-config.seed.json` (never count OIDs by hand):
+   - Run the bundled deterministic parser on `snmp-config.seed.json` (never count OIDs by hand; resolve `<skill-dir>` from this `SKILL.md`'s parent directory):
      ```bash
-     python3 ~/.gemini/config/plugins/am-skills/skills/iot-product-protocol/scripts/parse_protocol_seed.py apps/<product>/snmp-config.seed.json --markdown
+     python3 <skill-dir>/scripts/parse_protocol_seed.py apps/<product>/snmp-config.seed.json --markdown
      ```
    - Read `apps/<product>/middleware.manifest.py` (`ENABLED`, `MW_PRODUCT_KEY`), `apps/<product>/product.manifest.ts` (`productDeviceInternalPollers`), `apps/<product>/deploy/mqtt_config.json`, `apps/<product>/deploy/*/Comm.json`, and any `*.mib` file.
    - Check `mw-packages/PROTOCOL_OUT_SERVER/` for exact Modbus TCP port/codec/register allocation and `ALARM_V2` layout.
@@ -67,10 +67,10 @@ Follow [references/pc-structure.md](./references/pc-structure.md) strictly:
   - **BAB 4**: Connection testing & BMS troubleshooting (`snmpwalk`/`snmpget`/`snmpset`, `modpoll`, Python `pyModbusTCP`, firewall checklist).
 
 ### Phase 4: Export & Verify A4 Landscape PDF
-Run via `python3` (never bare path):
+Run via `python3` (never bare path; resolve `<skill-dir>` from this `SKILL.md`'s parent directory):
 
 ```bash
-python3 ~/.gemini/config/plugins/am-skills/skills/iot-product-protocol/scripts/gspe_pc_pdf.py <path/to/GSPE-<PRODUCT>-PC-001....md>
+python3 <skill-dir>/scripts/gspe_pc_pdf.py <path/to/GSPE-<PRODUCT>-PC-001....md>
 ```
 
 *(If Dual, run for both `_ID.md` and `_EN.md`.)* Confirm `.md` and `.pdf` exist and are non-empty.

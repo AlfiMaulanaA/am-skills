@@ -58,10 +58,10 @@ Generates 1080p **GSPE Showcase Demo Videos** matching the exact visual style of
 See [references/pipeline.md](./references/pipeline.md) for the exact **GSPE Broadcast Stage** layout (`#07111f` blueprint grid, GSPE logo, Intro pill badges, 30/70 split-screen showcase with floating UI card, and optional Topology pan-and-spotlight mode).
 - Write natural, human-sounding narration (zero AI clichés).
 - Generate Edge-TTS voiceover (`id-ID-ArdiNeural` / `id-ID-GadisNeural` or `en-US`) and render the 1080p stage via `cinematic-motion-engine` (`24fps`/`30fps`, `-16 LUFS` auto-ducked BGM).
-- If post-mixing separate clips/VO/BGM via `ffmpeg`, run `assemble_demo.sh` with `bash` (never bare path):
+- If post-mixing separate clips/VO/BGM via `ffmpeg`, run `assemble_demo.sh` with `bash` (never bare path; resolve `<skill-dir>` from this `SKILL.md`'s parent directory):
 
 ```bash
-bash ~/.gemini/config/plugins/am-skills/skills/iot-product-video-demo/scripts/assemble_demo.sh \
+bash <skill-dir>/scripts/assemble_demo.sh \
   --list concat.txt --out demo-out/demo-final.mp4 --vo vo.mp3 --bgm bgm.mp3
 ```
 

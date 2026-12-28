@@ -16,20 +16,20 @@
 
 ## 2. Generating Custom Motion-Graphics Scenes (`cinematic-motion-engine` / Remotion)
 
-Use `cinematic-motion-engine` (`~/.agents/skills/cinematic-motion-engine/scripts/cme.mjs`) or a dedicated Remotion composition to render custom 1080p motion scenes (never plain static HTML):
+Use `cinematic-motion-engine` (`<cme-dir>/scripts/cme.mjs`, e.g. `~/.agents/skills/cinematic-motion-engine/scripts/cme.mjs` or a sibling skill directory) or a dedicated Remotion composition to render custom 1080p motion scenes (never plain static HTML):
 
 ```bash
 # 1. Scaffold an animated opener / explainer project
-node ~/.agents/skills/cinematic-motion-engine/scripts/cme.mjs init ./demo-build/motion-stage \
+node <cme-dir>/scripts/cme.mjs init ./demo-build/motion-stage \
   --mode=opener --style=bento-saas-pro --ratio=16x9
 
 # 2. Synthesize natural anti-AI Edge-TTS voiceover (-16 LUFS mastered)
-node ~/.agents/skills/cinematic-motion-engine/scripts/cme.mjs vo \
+node <cme-dir>/scripts/cme.mjs vo \
   --voice id-ID-ArdiNeural --text "..." --out ./demo-build/audio/01_intro.mp3
 
 # 3. Audit & export 1080p motion scene
-node ~/.agents/skills/cinematic-motion-engine/scripts/cme.mjs audit ./demo-build/motion-stage/index.html --strict
-node ~/.agents/skills/cinematic-motion-engine/scripts/cme.mjs export ./demo-build/motion-stage/index.html \
+node <cme-dir>/scripts/cme.mjs audit ./demo-build/motion-stage/index.html --strict
+node <cme-dir>/scripts/cme.mjs export ./demo-build/motion-stage/index.html \
   ./demo-build/clips/01_intro.mp4 --fps=30 --ratio=16x9
 ```
 

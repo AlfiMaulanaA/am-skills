@@ -38,9 +38,9 @@ To match the official GSPE demo videos (`1920×1080`, `24fps`), render inside `c
 ## 4. Combining `cinematic-motion-engine` + Playwright + `assemble_demo.sh`
 
 1. **Natural Voiceover (Edge-TTS)**:
-   Use `node ~/.agents/skills/cinematic-motion-engine/scripts/cme.mjs vo` (Indonesian `id-ID-ArdiNeural` or `id-ID-GadisNeural`, or English `en-US-AndrewNeural`) to synthesize `vo.mp3` with `-16 LUFS` mastering.
+   Use `node <cme-dir>/scripts/cme.mjs vo` (where `<cme-dir>` is your installed `cinematic-motion-engine` skill path, e.g. `~/.agents/skills/cinematic-motion-engine`, using Indonesian `id-ID-ArdiNeural`/`id-ID-GadisNeural` or English `en-US-AndrewNeural`) to synthesize `vo.mp3` with `-16 LUFS` mastering.
 2. **Render Stage (`cinematic-motion-engine`)**:
-   Scaffold/compile the split-screen GSPE stage (`node ~/.agents/skills/cinematic-motion-engine/scripts/cme.mjs init ...` / `export`) embedding the verified UI screenshots/clips from step 3 below.
+   Scaffold/compile the split-screen GSPE stage (`node <cme-dir>/scripts/cme.mjs init ...` / `export`) embedding the verified UI screenshots/clips from step 3 below.
 3. **Live UI Scene Capture (Playwright 1920×1080)**:
    - Launch Chromium at `1920×1080` with `recordVideo: { dir, size: { width: 1920, height: 1080 } }`.
    - Use these exact helpers so cursor movement, zoom spotlights, and Anti-Blank checks work reliably on Next.js + MQTT dashboards:
@@ -99,8 +99,8 @@ To match the official GSPE demo videos (`1920×1080`, `24fps`), render inside `c
    file 'scene-01-dashboard.mp4'
    file 'outro.mp4'
    ```
-   Then run:
+   Then run (resolving `<skill-dir>` from this skill's directory):
    ```bash
-   bash ~/.gemini/config/plugins/am-skills/skills/iot-product-video-demo/scripts/assemble_demo.sh \
+   bash <skill-dir>/scripts/assemble_demo.sh \
      --list concat.txt --out demo-out/demo-final.mp4 --vo vo.mp3 --bgm bgm.mp3
    ```
