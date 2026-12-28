@@ -64,10 +64,10 @@ Every demo video MUST include all three scene types (see [references/motion-scen
   - **NEVER use `ffmpeg zoompan` on still PNGs** — integer-pixel rounding causes visible ringing/jitter. Render real smooth 30/60fps motion in Remotion / Playwright / browser.
   - **NEVER use synthetic percussive WAVs (`cme.mjs audio`) as BGM** — they sound like typing/clicking artifacts. Use a real royalty-free music file (`--bgm music.mp3`) or clean VO-only (`-16 LUFS`) when no real music track exists.
   - **NEVER ship a silent demo when VO is expected** and **NEVER use generic AI-slop dark-grid buzzword cards** — match the actual app's real visual identity and focus on real UI actions.
-- Assemble scenes, VO, and sidechain-ducked BGM (`-16 LUFS`) via `bash` (never bare path):
+- Assemble scenes, VO, and sidechain-ducked BGM (`-16 LUFS`) via `bash` (never bare path; resolve `<skill-dir>` from this `SKILL.md`'s parent directory):
 
 ```bash
-bash ~/.gemini/config/plugins/am-skills/skills/software-video-demo/scripts/assemble_demo.sh \
+bash <skill-dir>/scripts/assemble_demo.sh \
   --list concat.txt --out demo-out/demo-final.mp4 --vo vo.mp3 --bgm bgm.mp3
 ```
 

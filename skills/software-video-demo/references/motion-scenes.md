@@ -16,20 +16,20 @@
 
 ## 2. Generating Custom Motion-Graphics Scenes (`cinematic-motion-engine` / Remotion)
 
-Use `cinematic-motion-engine` (`~/.agents/skills/cinematic-motion-engine/scripts/cme.mjs`) or a dedicated Remotion composition to render custom 1080p motion scenes (never plain static HTML):
+Use `cinematic-motion-engine` (`<cme-dir>/scripts/cme.mjs`, e.g. `~/.agents/skills/cinematic-motion-engine/scripts/cme.mjs` or a sibling skill directory) or a dedicated Remotion composition to render custom 1080p motion scenes (never plain static HTML):
 
 ```bash
 # 1. Scaffold an animated opener / explainer project
-node ~/.agents/skills/cinematic-motion-engine/scripts/cme.mjs init ./demo-build/motion-stage \
+node <cme-dir>/scripts/cme.mjs init ./demo-build/motion-stage \
   --mode=opener --style=bento-saas-pro --ratio=16x9
 
 # 2. Synthesize natural anti-AI Edge-TTS voiceover (-16 LUFS mastered)
-node ~/.agents/skills/cinematic-motion-engine/scripts/cme.mjs vo \
+node <cme-dir>/scripts/cme.mjs vo \
   --voice id-ID-ArdiNeural --text "..." --out ./demo-build/audio/01_intro.mp3
 
 # 3. Audit & export 1080p motion scene
-node ~/.agents/skills/cinematic-motion-engine/scripts/cme.mjs audit ./demo-build/motion-stage/index.html --strict
-node ~/.agents/skills/cinematic-motion-engine/scripts/cme.mjs export ./demo-build/motion-stage/index.html \
+node <cme-dir>/scripts/cme.mjs audit ./demo-build/motion-stage/index.html --strict
+node <cme-dir>/scripts/cme.mjs export ./demo-build/motion-stage/index.html \
   ./demo-build/clips/01_intro.mp4 --fps=30 --ratio=16x9
 ```
 
@@ -81,6 +81,25 @@ export async function setPageBadge(page, stepLabel) {
 }
 
 // 3. Visible Cursor + Smooth Spotlight Zoom
+export async function injectCursor(page) {
+  await page.addStyleTag({ content: `
+    #demo-cursor {
+      position: fixed; width: 18px; height: 18px; border-radius: 50%;
+      background: rgba(37, 99, 235, 0.85); border: 2px solid #fff;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35); pointer-events: none;
+      z-index: 999999; transform: translate(-50%, -50%);
+      transition: left 0.35s ease, top 0.35s ease;
+    }
+  `});
+  await page.evaluate(() => {
+    if (!document.getElementById("demo-cursor")) {
+      const d = document.createElement("div");
+      d.id = "demo-cursor";
+      document.body.appendChild(d);
+    }
+  });
+}
+
 export async function spotlight(page, locator, scale = 1.45, holdMs = 2000) {
   const box = await locator.boundingBox();
   if (!box) return;

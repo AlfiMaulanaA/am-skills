@@ -50,9 +50,9 @@ Save outputs inside `docs/` (or `documentation/` if preferred) under `<docs_dir>
    - **Document Language**: **Indonesian (`id`)**, **English (`en`)**, or **Dual (`id` + `en`)**? *(Default: `id`.)*
    - *(Optional note)*: Mention if any field-verified LAN IP/MAC table should be included (if not provided, mark placeholder/unconfirmed IPs clearly from repo config without fabricating MACs).
 2. **Parse Installed Devices & Seeds**:
-   - Run the bundled deterministic parser (never count devices by hand):
+   - Run the bundled deterministic parser (never count devices by hand; resolve `<skill-dir>` from this `SKILL.md`'s parent directory):
      ```bash
-     python3 ~/.gemini/config/plugins/am-skills/skills/iot-product-device/scripts/parse_installed_devices.py apps/<product> --markdown
+     python3 <skill-dir>/scripts/parse_installed_devices.py apps/<product> --markdown
      ```
    - Read `apps/<product>/middleware.manifest.py`, `apps/<product>/deploy/docker-compose.middleware.yml`, `apps/<product>/deploy/mqtt_config.json`, `apps/<product>/dummy_data_*.json`, `apps/<product>/scripts/seed-devices-rack.js`, `seed-bill-configs.js`, and `seed-pue-*.js`.
    - Note any discrepancy between root `installed_devices_modbus.json` and `deploy/installed_devices_modbus.json` explicitly in a callout box.
@@ -64,10 +64,10 @@ Follow [references/id-structure.md](./references/id-structure.md) strictly:
 - Cover all 6 standard chapters (`BAB 1`..`BAB 6` / `CHAPTER 1`..`CHAPTER 6`), including **Quantitative Callout Boxes** (`> **Ringkasan Kuantitatif Perangkat Terpasang:** ...`) and per-device parameter tables.
 
 ### Phase 4: Export & Verify A4 Portrait PDF
-Run via `python3` (never bare path):
+Run via `python3` (never bare path; resolve `<skill-dir>` from this `SKILL.md`'s parent directory):
 
 ```bash
-python3 ~/.gemini/config/plugins/am-skills/skills/iot-product-device/scripts/gspe_id_pdf.py <path/to/GSPE-<PRODUCT>-ID-001....md>
+python3 <skill-dir>/scripts/gspe_id_pdf.py <path/to/GSPE-<PRODUCT>-ID-001....md>
 ```
 
 *(If Dual, run for both `_ID.md` and `_EN.md`.)* Confirm `.md` and `.pdf` exist and are non-empty.

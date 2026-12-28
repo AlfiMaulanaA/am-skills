@@ -33,6 +33,21 @@ if [[ -z "$LIST_FILE" || -z "$OUT_FILE" ]]; then
   exit 1
 fi
 
+if [[ ! -f "$LIST_FILE" ]]; then
+  echo "Error: concat list file not found: $LIST_FILE" >&2
+  exit 1
+fi
+
+if [[ -n "$VO_FILE" && ! -f "$VO_FILE" ]]; then
+  echo "Error: voiceover file not found: $VO_FILE" >&2
+  exit 1
+fi
+
+if [[ -n "$BGM_FILE" && ! -f "$BGM_FILE" ]]; then
+  echo "Error: BGM file not found: $BGM_FILE" >&2
+  exit 1
+fi
+
 if ! command -v ffmpeg >/dev/null 2>&1; then
   echo "Error: ffmpeg not found in PATH." >&2
   exit 1
@@ -47,14 +62,30 @@ ffmpeg -y -f concat -safe 0 -i "$LIST_FILE" \
   -vf "scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,fps=30,format=yuv420p" \
   -c:v libx264 -preset medium -crf 18 -an "$TMP_VIDEO"
 
+VIDEO_DUR=""
+if command -v ffprobe >/dev/null 2>&1; then
+  VIDEO_DUR="$(ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 "$TMP_VIDEO" || true)"
+  if [[ -n "$VO_FILE" && -n "$VIDEO_DUR" ]]; then
+    VO_DUR="$(ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 "$VO_FILE" || true)"
+    if [[ -n "$VO_DUR" ]] && awk -v v="$VO_DUR" -v d="$VIDEO_DUR" 'BEGIN { exit !(v > d + 0.1) }'; then
+      echo "[WARN] Voiceover (${VO_DUR}s) is longer than video (${VIDEO_DUR}s); audio will be trimmed to video length." >&2
+    fi
+  fi
+fi
+
+VO_PAD_FILTER="apad"
+if [[ -n "$VIDEO_DUR" ]]; then
+  VO_PAD_FILTER="apad=whole_dur=${VIDEO_DUR},atrim=0:${VIDEO_DUR}"
+fi
+
 # 2. Mix audio (VO + auto-ducked BGM, or VO-only, or BGM-only, or silent)
 if [[ -n "$VO_FILE" && -n "$BGM_FILE" ]]; then
   ffmpeg -y -i "$TMP_VIDEO" -i "$VO_FILE" -stream_loop -1 -i "$BGM_FILE" \
-    -filter_complex "[2:a]volume=${BGM_VOL}[bgm];[bgm][1:a]sidechaincompress=threshold=0.03:ratio=8:attack=25:release=350[ducked];[1:a][ducked]amix=inputs=2:duration=first:dropout_transition=2,loudnorm=I=-16:TP=-1.5:LRA=11[aout]" \
+    -filter_complex "[1:a]${VO_PAD_FILTER},asplit=2[vo_sc][vo_mix];[2:a]volume=${BGM_VOL}[bgm];[bgm][vo_sc]sidechaincompress=threshold=0.03:ratio=8:attack=25:release=350[ducked];[vo_mix][ducked]amix=inputs=2:duration=first:dropout_transition=2,loudnorm=I=-16:TP=-1.5:LRA=11[aout]" \
     -map 0:v -map "[aout]" -c:v copy -c:a aac -b:a 192k -shortest "$OUT_FILE"
 elif [[ -n "$VO_FILE" ]]; then
   ffmpeg -y -i "$TMP_VIDEO" -i "$VO_FILE" \
-    -filter_complex "[1:a]loudnorm=I=-16:TP=-1.5:LRA=11[aout]" \
+    -filter_complex "[1:a]${VO_PAD_FILTER},loudnorm=I=-16:TP=-1.5:LRA=11[aout]" \
     -map 0:v -map "[aout]" -c:v copy -c:a aac -b:a 192k -shortest "$OUT_FILE"
 elif [[ -n "$BGM_FILE" ]]; then
   ffmpeg -y -i "$TMP_VIDEO" -stream_loop -1 -i "$BGM_FILE" \

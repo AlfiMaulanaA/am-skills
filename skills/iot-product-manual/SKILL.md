@@ -88,10 +88,10 @@ Follow [references/um-structure.md](./references/um-structure.md) strictly:
 - Write in formal technical Indonesian or English with `# BAB 1. ...` / `# CHAPTER 1. ...` (ALL CAPS), `## X.Y ... (<route>)`, numbered steps with **bold action phrases**, framed `Gambar X.Y` / `Figure X.Y` captions, and **no long raw code blocks**.
 
 ### Phase 4: Export & Verify GSPE PDF
-Confirm every PNG in `assets/` was visually verified with `read_file` (zero loading/skeleton/Access-Denied/404 images) and is referenced in the `.md`, then run (via `python3`, never bare path):
+Confirm every PNG in `assets/` was visually verified with `read_file` (zero loading/skeleton/Access-Denied/404 images) and is referenced in the `.md`, then run (via `python3`, never bare path; resolve `<skill-dir>` from this `SKILL.md`'s parent directory):
 
 ```bash
-python3 ~/.gemini/config/plugins/am-skills/skills/iot-product-manual/scripts/gspe_um_pdf.py <path/to/GSPE-<PRODUCT>-UM-001_User_Manual_<Product>.md>
+python3 <skill-dir>/scripts/gspe_um_pdf.py <path/to/GSPE-<PRODUCT>-UM-001_User_Manual_<Product>.md>
 ```
 
 Confirm both `.md` and `.pdf` exist and are non-empty.

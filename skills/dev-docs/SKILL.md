@@ -79,10 +79,10 @@ Write `<docs_dir>/<scope-slug>/<doc-type>_<app-name>_<YYYY-MM-DD>.md` using [ref
 - **Fenced Code Blocks**: Place ` ```json ` / ` ```bash ` blocks unindented at column 0 (or cleanly indented) and never leave raw backtick artifacts.
 
 ### Phase 4: Generate & Verify PDF
-Confirm every PNG in `assets/` was visually verified with `read_file` and embedded in `.md`, then run via `python3` (never bare path):
+Confirm every PNG in `assets/` was visually verified with `read_file` and embedded in `.md`, then run via `python3` (never bare path; resolve `<skill-dir>` from this `SKILL.md`'s parent directory):
 
 ```bash
-python3 ~/.gemini/config/plugins/am-skills/skills/dev-docs/scripts/md_to_pdf.py <docs_dir>/<scope-slug>/<doc-type>_<app-name>_<YYYY-MM-DD>.md
+python3 <skill-dir>/scripts/md_to_pdf.py <docs_dir>/<scope-slug>/<doc-type>_<app-name>_<YYYY-MM-DD>.md
 ```
 
 `md_to_pdf.py` automatically generates a **Cover Page** followed by a dedicated **1-page Table of Contents (Daftar Isi)** (`toc: true` default; use `--no-toc` to disable).
