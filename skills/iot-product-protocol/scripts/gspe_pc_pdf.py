@@ -20,6 +20,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import textwrap
 from datetime import date
 from pathlib import Path
 
@@ -97,15 +98,16 @@ def md_to_html_body(md_text: str, base_dir: Path) -> str:
             i += 1
             continue
 
-        fence_match = re.match(r"^```(\w*)\s*$", line)
+        fence_match = re.match(r"^\s*```(\w*)\s*$", line)
         if fence_match:
             i += 1
             code_lines = []
-            while i < len(lines) and not re.match(r"^```\s*$", lines[i]):
+            while i < len(lines) and not re.match(r"^\s*```\s*$", lines[i]):
                 code_lines.append(lines[i])
                 i += 1
             i += 1
-            out.append(f"<pre><code>{html.escape(chr(10).join(code_lines))}</code></pre>")
+            code_content = textwrap.dedent("\n".join(code_lines))
+            out.append(f"<pre><code>{html.escape(code_content)}</code></pre>")
             continue
 
         if not line.strip():
@@ -130,8 +132,12 @@ def md_to_html_body(md_text: str, base_dir: Path) -> str:
 
         if "|" in line and i + 1 < len(lines) and re.match(r"^\s*\|?[\s:-]+\|", lines[i + 1]):
             def _split_row(r: str) -> list[str]:
-                r = r.strip().strip("|")
-                return [c.strip() for c in r.split("|")]
+                s = r.strip()
+                if s.startswith("|"):
+                    s = s[1:]
+                if s.endswith("|") and not s.endswith(r"\|"):
+                    s = s[:-1]
+                return [c.strip().replace(r"\|", "|") for c in re.split(r"(?<!\\)\|", s)]
 
             headers = _split_row(line)
             i += 2
@@ -178,7 +184,7 @@ def md_to_html_body(md_text: str, base_dir: Path) -> str:
             i < len(lines)
             and lines[i].strip()
             and lines[i].strip() not in ("<!-- pagebreak -->", "\\newpage")
-            and not re.match(r"^(#{1,6}\s|```|---+\s*$|\s*[-*+]\s+|\s*\d+\.\s+|\s*>)", lines[i])
+            and not re.match(r"^(#{1,6}\s|\s*```|---+\s*$|\s*[-*+]\s+|\s*\d+\.\s+|\s*>)", lines[i])
         ):
             para_lines.append(lines[i].strip())
             i += 1
