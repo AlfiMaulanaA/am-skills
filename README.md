@@ -4,8 +4,8 @@
 
 **Reusable Agent Skills Plugin for Software Engineering, GSPE IoT Product Docs, Animated Demo Videos & Browser Automation**
 
-[![Version](https://img.shields.io/badge/version-1.3.0-2563eb?style=flat-square)](./plugin.json)
-[![Skills](https://img.shields.io/badge/skills-7%20ready-10b981?style=flat-square)](#available-skills)
+[![Version](https://img.shields.io/badge/version-1.4.0-2563eb?style=flat-square)](./plugin.json)
+[![Skills](https://img.shields.io/badge/skills-8%20ready-10b981?style=flat-square)](#available-skills)
 [![License](https://img.shields.io/badge/license-MIT-64748b?style=flat-square)](./plugin.json)
 [![Runtime](https://img.shields.io/badge/runtime-Agent%20Skills%20Open%20Standard-0f172a?style=flat-square)](#supported-ai-agents)
 
@@ -17,7 +17,7 @@
 
 ## Overview
 
-`am-skills` is a portable, modular Agent Skills bundle (`am-skills:*` plugin namespace + standalone `skills/<name>/SKILL.md` directories) providing **7 production-tested Agent Skills** across two complementary tracks:
+`am-skills` is a portable, modular Agent Skills bundle (`am-skills:*` plugin namespace + standalone `skills/<name>/SKILL.md` directories) providing **8 production-tested Agent Skills** across two complementary tracks:
 
 1. **General Software & Web Engineering** — Automated multi-type software documentation (`dev-docs`), animated 1080p software demo videos (`software-video-demo`), and browser-first web/LMS automation (`web-quiz-assistant`).
 2. **PT Graha Sumber Prima Elektronik (GSPE) IoT Product Suite** — Standardized User Manuals (`UM-001`), Installed Device Inventories (`ID-001`), Northbound Protocol Specifications (`PC-001`), and GSPE Broadcast Demo Videos for NexaBrick / SmartRack / PowerMeter / PTU systems.
@@ -42,22 +42,23 @@
 | **`iot-product-device`** | `/am-skills:iot-product-device` | `GSPE-<PRODUCT>-ID-001` | Deterministic brace-balanced parsing of `installed_devices_*.json` & `seed-devices.js`, LAN IP/MAC & bus mapping (zero fabrication), callout boxes, A4 Portrait GSPE PDF | `GSPE-*-ID-001.{md,pdf}` | [README](./skills/iot-product-device/README.md) |
 | **`iot-product-protocol`** | `/am-skills:iot-product-protocol` | `GSPE-<PRODUCT>-PC-001` | Deterministic parsing of `snmp-config.seed.json` (with per-section file & OID counts) & `PROTOCOL_OUT_SERVER`, SNMP OID/Trap & Modbus TCP register maps, BMS CLI test guides, **A4 Landscape** GSPE PDF | `GSPE-*-PC-001.{md,pdf}` | [README](./skills/iot-product-protocol/README.md) |
 | **`iot-product-video-demo`** | `/am-skills:iot-product-video-demo` | GSPE 1080p Broadcast | App prep (seed, middleware, `dummy_publisher`), 1080p cursor/zoom capture, Anti-Blank & 1-Scene Approval gates, Edge-TTS VO (`id`/`en`), full-duration sidechain BGM (`-16 LUFS`) | `1920×1080` MP4 | [README](./skills/iot-product-video-demo/README.md) |
+| **`iot-docms-pack`** | `/am-skills:iot-docms-pack` | DocMS 5-Pack / 34 Codes | Automated **Source Readiness Gate (`SOURCE_READINESS.md`)**, deterministic `EL`/`RM`/`FM`/`CFG`/`API` extractors, `/dev-docs`-styled PDFs (Portrait/Landscape/Brochure/Datasheet), strict DocMS naming validator & bulk-import ZIP packager | `docs/docms-<product>/` (5 Packs + `.pdf`) | [README](./skills/iot-docms-pack/README.md) |
 
 ---
 
 ## Supported AI Agents
 
-All 7 skills follow the open **Agent Skills (`SKILL.md`)** standard, keep each skill self-contained (zero cross-skill Python imports, Python stdlib only), and resolve scripts relative to `<skill-dir>` instead of hardcoding a single runtime path.
+All 8 skills follow the open **Agent Skills (`SKILL.md`)** standard, keep each skill self-contained (zero cross-skill Python imports, Python stdlib only), and resolve scripts relative to `<skill-dir>` instead of hardcoding a single runtime path.
 
 | AI Agent / Runtime | Discovery Path | Install Command | Skill Support |
 |---|---|---|---|
-| **Google Antigravity (CLI / App / IDE)** | `~/.gemini/config/plugins/am-skills` | `bash install.sh` *(or `--target antigravity`)* | **7/7** (native `/am-skills:<skill>` namespace) |
-| **Claude Code** | `~/.claude/plugins/am-skills` & `~/.claude/skills/` | `bash install.sh --target claude` | **7/7** (includes `.claude-plugin/plugin.json`) |
-| **OpenAI Codex CLI** | `~/.agents/skills/` | `bash install.sh --target codex` *(alias: `--target agents`)* | **7/7** |
-| **Cursor** | `~/.cursor/skills/` or `~/.agents/skills/` | `bash install.sh --target cursor` | **7/7** |
-| **Gemini CLI** | `~/.gemini/skills/` or `~/.agents/skills/` | `bash install.sh --target gemini` | **7/7** |
-| **OpenCode** | `~/.config/opencode/skills/` or `~/.agents/skills/` | `bash install.sh --target opencode` | **7/7** |
-| **GitHub Copilot (VS Code / CLI), Windsurf, Cline, Roo Code** | `~/.agents/skills/` or repo `.agents/skills/` | `bash install.sh --target agents` | **7/7** |
+| **Google Antigravity (CLI / App / IDE)** | `~/.gemini/config/plugins/am-skills` | `bash install.sh` *(or `--target antigravity`)* | **8/8** (native `/am-skills:<skill>` namespace) |
+| **Claude Code** | `~/.claude/plugins/am-skills` & `~/.claude/skills/` | `bash install.sh --target claude` | **8/8** (includes `.claude-plugin/plugin.json`) |
+| **OpenAI Codex CLI** | `~/.agents/skills/` | `bash install.sh --target codex` *(alias: `--target agents`)* | **8/8** |
+| **Cursor** | `~/.cursor/skills/` or `~/.agents/skills/` | `bash install.sh --target cursor` | **8/8** |
+| **Gemini CLI** | `~/.gemini/skills/` or `~/.agents/skills/` | `bash install.sh --target gemini` | **8/8** |
+| **OpenCode** | `~/.config/opencode/skills/` or `~/.agents/skills/` | `bash install.sh --target opencode` | **8/8** |
+| **GitHub Copilot (VS Code / CLI), Windsurf, Cline, Roo Code** | `~/.agents/skills/` or repo `.agents/skills/` | `bash install.sh --target agents` | **8/8** |
 
 ### Per-Track Capability Requirements
 - **CLI / File-only skills** (`iot-product-device`, `iot-product-protocol`, and `dev-docs` Track C: `database-schema`, `deployment-guide`, `release-notes`) — work in **any** agent with file read/write and shell tools (no MCP required).
@@ -150,6 +151,7 @@ am-skills/
 ├── tests/                          # pytest regression suite for PDFs, parsers, video & installer
 └── skills/
     ├── dev-docs/                   # Multi-type software docs (MD + styled PDF)
+    ├── iot-docms-pack/             # Full 34-code DocMS Product Suite (Source Audit + /dev-docs PDFs)
     ├── iot-product-device/         # GSPE Hardware & Device Inventory (ID-001)
     ├── iot-product-manual/         # GSPE Product User Manual (UM-001)
     ├── iot-product-protocol/       # GSPE Northbound Protocol Spec (PC-001)

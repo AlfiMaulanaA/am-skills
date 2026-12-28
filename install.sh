@@ -12,7 +12,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PLUGIN_NAME="am-skills"
-SKILLS=("web-quiz-assistant" "dev-docs" "iot-product-manual" "iot-product-protocol" "iot-product-device" "iot-product-video-demo" "software-video-demo")
+SKILLS=("web-quiz-assistant" "dev-docs" "iot-product-manual" "iot-product-protocol" "iot-product-device" "iot-product-video-demo" "software-video-demo" "iot-docms-pack")
 
 MODE="symlink"
 CHECK_ONLY=false
