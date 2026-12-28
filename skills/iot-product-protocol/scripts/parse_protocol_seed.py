@@ -30,6 +30,7 @@ def summarize(seed_path: Path, as_markdown: bool = False) -> str:
         lines.append("## Ringkasan Section")
         lines.append("| No. | Section | File Parameter | Jumlah OID | Deskripsi |")
         lines.append("|---|---|---|---|---|")
+        oid_struct_clean = str(oid_struct).strip(".")
         for sec_name, sec_info in sections.items():
             sec_num = sec_info.get("sectionNumber", "-")
             sec_num_str = str(sec_num).strip()
@@ -40,11 +41,13 @@ def summarize(seed_path: Path, as_markdown: bool = False) -> str:
                 for fname, params in parameters.items():
                     if not isinstance(params, dict):
                         continue
-                    count = sum(
-                        1
-                        for rel_oid in params
-                        if str(rel_oid) == sec_num_str or str(rel_oid).startswith(f"{sec_num_str}.")
-                    )
+                    count = 0
+                    for rel_oid in params:
+                        oid_s = str(rel_oid).strip(".")
+                        if oid_struct_clean and oid_s.startswith(f"{oid_struct_clean}."):
+                            oid_s = oid_s[len(oid_struct_clean) + 1 :]
+                        if oid_s == sec_num_str or oid_s.startswith(f"{sec_num_str}."):
+                            count += 1
                     if count > 0:
                         matched_files.append(fname)
                         sec_oid_count += count

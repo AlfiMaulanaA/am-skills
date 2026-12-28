@@ -28,11 +28,12 @@ def load_json_list(path: Path) -> list:
         return []
 
 
-def _iter_js_objects(text: str):
-    """Yield inner contents of balanced `{ ... }` blocks with quote/comment awareness."""
+def _iter_js_objects(text: str) -> list[tuple[int, int, str]]:
+    """Return `(start, end, inner)` for balanced `{ ... }` blocks (outermost first)."""
     n = len(text)
     i = 0
     stack: list[int] = []
+    blocks: list[tuple[int, int, str]] = []
     in_quote: str | None = None
     in_line_comment = False
     in_block_comment = False
@@ -78,8 +79,11 @@ def _iter_js_objects(text: str):
             stack.append(i)
         elif ch == "}" and stack:
             start = stack.pop()
-            yield text[start + 1 : i]
+            blocks.append((start, i, text[start + 1 : i]))
         i += 1
+
+    blocks.sort(key=lambda item: (item[0], -item[1]))
+    return blocks
 
 
 def _strip_nested_braces(block: str) -> str:
@@ -87,10 +91,27 @@ def _strip_nested_braces(block: str) -> str:
     out = []
     depth = 0
     in_quote: str | None = None
+    in_line_comment = False
+    in_block_comment = False
     i = 0
     n = len(block)
     while i < n:
         ch = block[i]
+        nxt = block[i + 1] if i + 1 < n else ""
+        if in_line_comment:
+            if ch == "\n":
+                in_line_comment = False
+                if depth == 0:
+                    out.append(ch)
+            i += 1
+            continue
+        if in_block_comment:
+            if ch == "*" and nxt == "/":
+                in_block_comment = False
+                i += 2
+                continue
+            i += 1
+            continue
         if in_quote:
             if depth == 0:
                 out.append(ch)
@@ -102,6 +123,14 @@ def _strip_nested_braces(block: str) -> str:
             if ch == in_quote:
                 in_quote = None
             i += 1
+            continue
+        if ch == "/" and nxt == "/":
+            in_line_comment = True
+            i += 2
+            continue
+        if ch == "/" and nxt == "*":
+            in_block_comment = True
+            i += 2
             continue
         if ch in ("'", '"', "`"):
             in_quote = ch
@@ -120,24 +149,58 @@ def _strip_nested_braces(block: str) -> str:
     return "".join(out)
 
 
+def _strip_string_contents(js_no_comments: str) -> str:
+    """Blank out string literal contents so keyword checks never match string values."""
+    out = []
+    in_quote: str | None = None
+    i = 0
+    n = len(js_no_comments)
+    while i < n:
+        ch = js_no_comments[i]
+        if in_quote:
+            if ch == "\\" and i + 1 < n:
+                i += 2
+                continue
+            if ch == in_quote:
+                in_quote = None
+                out.append('"')
+            i += 1
+            continue
+        if ch in ("'", '"', "`"):
+            in_quote = ch
+            out.append('"')
+        else:
+            out.append(ch)
+        i += 1
+    return "".join(out)
+
+
 def extract_seed_devices(seed_path: Path) -> list[dict]:
     if not seed_path.exists():
         return []
     text = seed_path.read_text(encoding="utf-8", errors="ignore")
     items = []
+    matched_spans: list[tuple[int, int]] = []
     keys = ("name", "address", "topic", "uniqId", "partNumber", "manufacturer", "protocol")
-    for raw_blk in _iter_js_objects(text):
+    for start, end, raw_blk in _iter_js_objects(text):
+        if any(ms < start and end < me for ms, me in matched_spans):
+            continue
         shallow = _strip_nested_braces(raw_blk)
-        if re.search(r"\b(?:function|const|let|var|return)\b", shallow):
+        code_only = _strip_string_contents(shallow)
+        if re.search(r"\b(?:function|const|let|var|return)\b", code_only):
             continue
         entry = {}
         for key in keys:
-            m = re.search(rf"""(?<![\w$]){key}\s*:\s*(?:(["'])((?:\\.|(?!\1).)*)\1|(\d+(?:\.\d+)?))""", shallow)
+            m = re.search(
+                rf"""(?:(["']){key}\1|(?<![\w$]){key})\s*:\s*(?:(["'])((?:\\.|(?!\2).)*)\2|(\d+(?:\.\d+)?))""",
+                shallow,
+            )
             if m:
-                val = m.group(2) if m.group(2) is not None else m.group(3)
+                val = m.group(3) if m.group(3) is not None else m.group(4)
                 entry[key] = val.replace(r"\'", "'").replace(r'\"', '"')
         if entry.get("name"):
             items.append(entry)
+            matched_spans.append((start, end))
     return items
 
 
