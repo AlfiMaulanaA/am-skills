@@ -32,8 +32,24 @@ def summarize(seed_path: Path, as_markdown: bool = False) -> str:
         lines.append("|---|---|---|---|---|")
         for sec_name, sec_info in sections.items():
             sec_num = sec_info.get("sectionNumber", "-")
+            sec_num_str = str(sec_num).strip()
             desc = sec_info.get("description", "-")
-            lines.append(f"| {sec_num} | {sec_name} | - | - | {desc} |")
+            matched_files = []
+            sec_oid_count = 0
+            if sec_num_str and sec_num_str != "-":
+                for fname, params in parameters.items():
+                    if not isinstance(params, dict):
+                        continue
+                    count = sum(
+                        1
+                        for rel_oid in params
+                        if str(rel_oid) == sec_num_str or str(rel_oid).startswith(f"{sec_num_str}.")
+                    )
+                    if count > 0:
+                        matched_files.append(fname)
+                        sec_oid_count += count
+            files_cell = ", ".join(f"`{f}`" for f in matched_files) if matched_files else "-"
+            lines.append(f"| {sec_num} | {sec_name} | {files_cell} | {sec_oid_count} | {desc} |")
         lines.append("")
 
         for fname, params in parameters.items():

@@ -28,18 +28,114 @@ def load_json_list(path: Path) -> list:
         return []
 
 
+def _iter_js_objects(text: str):
+    """Yield inner contents of balanced `{ ... }` blocks with quote/comment awareness."""
+    n = len(text)
+    i = 0
+    stack: list[int] = []
+    in_quote: str | None = None
+    in_line_comment = False
+    in_block_comment = False
+
+    while i < n:
+        ch = text[i]
+        nxt = text[i + 1] if i + 1 < n else ""
+
+        if in_line_comment:
+            if ch == "\n":
+                in_line_comment = False
+            i += 1
+            continue
+        if in_block_comment:
+            if ch == "*" and nxt == "/":
+                in_block_comment = False
+                i += 2
+                continue
+            i += 1
+            continue
+        if in_quote:
+            if ch == "\\":
+                i += 2
+                continue
+            if ch == in_quote:
+                in_quote = None
+            i += 1
+            continue
+
+        if ch == "/" and nxt == "/":
+            in_line_comment = True
+            i += 2
+            continue
+        if ch == "/" and nxt == "*":
+            in_block_comment = True
+            i += 2
+            continue
+        if ch in ("'", '"', "`"):
+            in_quote = ch
+            i += 1
+            continue
+        if ch == "{":
+            stack.append(i)
+        elif ch == "}" and stack:
+            start = stack.pop()
+            yield text[start + 1 : i]
+        i += 1
+
+
+def _strip_nested_braces(block: str) -> str:
+    """Replace nested `{ ... }` sub-blocks inside an object literal with `{}`."""
+    out = []
+    depth = 0
+    in_quote: str | None = None
+    i = 0
+    n = len(block)
+    while i < n:
+        ch = block[i]
+        if in_quote:
+            if depth == 0:
+                out.append(ch)
+            if ch == "\\" and i + 1 < n:
+                if depth == 0:
+                    out.append(block[i + 1])
+                i += 2
+                continue
+            if ch == in_quote:
+                in_quote = None
+            i += 1
+            continue
+        if ch in ("'", '"', "`"):
+            in_quote = ch
+            if depth == 0:
+                out.append(ch)
+        elif ch == "{":
+            if depth == 0:
+                out.append("{}")
+            depth += 1
+        elif ch == "}":
+            if depth > 0:
+                depth -= 1
+        elif depth == 0:
+            out.append(ch)
+        i += 1
+    return "".join(out)
+
+
 def extract_seed_devices(seed_path: Path) -> list[dict]:
     if not seed_path.exists():
         return []
     text = seed_path.read_text(encoding="utf-8", errors="ignore")
-    blocks = re.findall(r"\{([^{}]+name:\s*\"[^\"]+\"[^{}]+)\}", text)
     items = []
-    for blk in blocks:
+    keys = ("name", "address", "topic", "uniqId", "partNumber", "manufacturer", "protocol")
+    for raw_blk in _iter_js_objects(text):
+        shallow = _strip_nested_braces(raw_blk)
+        if re.search(r"\b(?:function|const|let|var|return)\b", shallow):
+            continue
         entry = {}
-        for key in ("name", "address", "topic", "uniqId", "partNumber", "manufacturer", "protocol"):
-            m = re.search(rf"{key}\s*:\s*\"([^\"]*)\"", blk)
+        for key in keys:
+            m = re.search(rf"""(?<![\w$]){key}\s*:\s*(?:(["'])((?:\\.|(?!\1).)*)\1|(\d+(?:\.\d+)?))""", shallow)
             if m:
-                entry[key] = m.group(1)
+                val = m.group(2) if m.group(2) is not None else m.group(3)
+                entry[key] = val.replace(r"\'", "'").replace(r'\"', '"')
         if entry.get("name"):
             items.append(entry)
     return items
