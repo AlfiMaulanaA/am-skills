@@ -81,6 +81,25 @@ export async function setPageBadge(page, stepLabel) {
 }
 
 // 3. Visible Cursor + Smooth Spotlight Zoom
+export async function injectCursor(page) {
+  await page.addStyleTag({ content: `
+    #demo-cursor {
+      position: fixed; width: 18px; height: 18px; border-radius: 50%;
+      background: rgba(37, 99, 235, 0.85); border: 2px solid #fff;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35); pointer-events: none;
+      z-index: 999999; transform: translate(-50%, -50%);
+      transition: left 0.35s ease, top 0.35s ease;
+    }
+  `});
+  await page.evaluate(() => {
+    if (!document.getElementById("demo-cursor")) {
+      const d = document.createElement("div");
+      d.id = "demo-cursor";
+      document.body.appendChild(d);
+    }
+  });
+}
+
 export async function spotlight(page, locator, scale = 1.45, holdMs = 2000) {
   const box = await locator.boundingBox();
   if (!box) return;
