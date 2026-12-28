@@ -32,3 +32,19 @@ def test_all_34_codes_documented_in_their_exact_pack_reference():
         for code in expected_codes:
             assert re.search(rf"\b{code}\b", text), f"Code {code} missing from {path.name}"
         assert "[TBD" in text, f"{path.name} must document [TBD] no-fabrication guidance"
+
+
+def test_skill_md_contract_and_conciseness():
+    skill_md = SKILL_DIR / "SKILL.md"
+    readme_md = SKILL_DIR / "README.md"
+    assert skill_md.exists() and readme_md.exists()
+    text = skill_md.read_text(encoding="utf-8")
+    lines = text.splitlines()
+    assert len(lines) <= 130, f"SKILL.md too long ({len(lines)} lines); push detail to references/"
+    assert "name: iot-docms-pack" in text
+    assert "<skill-dir>/scripts/scan_product_sources.py" in text
+    assert "<skill-dir>/scripts/docms_pdf.py" in text
+    assert "SOURCE_READINESS.md" in text
+    assert "~/.gemini/config/plugins/am-skills" not in text
+    for ref in ("pack-01-sales.md", "pack-02-user.md", "pack-03-delivery.md", "pack-04-support.md", "pack-05-engineering.md"):
+        assert ref in text
