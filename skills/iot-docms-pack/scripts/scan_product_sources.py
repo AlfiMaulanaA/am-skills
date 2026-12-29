@@ -564,6 +564,8 @@ def scan_sources(
             else:
                 status = "NEEDS_USER_SOURCE"
                 missing.append("Technical specifications, dimensions, power ratings, & product image")
+            if all_raw_cad and not all_3d and not all_images:
+                missing.append(f"Raw CAD detected ({', '.join(all_raw_cad[:3])}): export PNG or GLB render for Datasheet")
 
         elif code == "CAT":
             if siblings:
@@ -894,6 +896,36 @@ def render_readiness_markdown(report: dict) -> str:
     return "\n".join(lines)
 
 
+def render_hardware_input_template(report: dict) -> str:
+    variant_str = f" ({report['variant']})" if report.get("variant") else ""
+    lines = [
+        f"# Hardware & Site Input Template — `{report['docms_product']}`{variant_str}",
+        "",
+        "Fill in available physical, electrical, wiring, and commercial specs below, then re-run `iot-docms-pack`.",
+        "Leave unknown items as `[TBD]`.",
+        "",
+        "## 1. Physical, Electrical & Environmental Specs (`DS`, `BR`)",
+        "- **Dimensions (W × D × H):** `[TBD]`",
+        "- **Weight:** `[TBD]`",
+        "- **Enclosure / IP Rating:** `[TBD]`",
+        "- **Input Power / Max Consumption:** `[TBD]`",
+        "- **Operating Temperature / Humidity:** `[TBD]`",
+        "- **Product Photos / 3D Renders:** Place `.png`/`.jpg` or `.glb`/`.gltf`/`.stl` in this `sources/` folder.",
+        "",
+        "## 2. Wiring, Pinout & PCB (`WD`, `PO`, `PCB`)",
+        "- **Electrical Schematic / Wiring Diagram:** Place `.pdf`/`.png`/`.kicad_sch` in `sources/`.",
+        "- **Controller Pinout / Terminal Table:** `[TBD]`",
+        "- **PCB Archive (Gerber/KiCad/Altium):** Place `.zip` (with `pcb`/`gerber`/`kicad` in filename) in `sources/`.",
+        "",
+        "## 3. Production, Spares & Project Info (`WI`, `QC`, `SP`, `HO`, `SAT`)",
+        "- **Mechanical / Panel BOM & Recommended Spare Qty:** `[TBD]`",
+        "- **Production Assembly & QC Tolerances:** `[TBD]`",
+        "- **Target Site IP / Host / Project Name:** `[TBD]`",
+        "",
+    ]
+    return "\n".join(lines)
+
+
 def extract_data(app_dir: Path, kinds: list[str], sibling_apps_dir: Path | None = None) -> str:
     app_dir = Path(app_dir).resolve()
     req = {k.strip().upper() for k in kinds}
@@ -944,7 +976,7 @@ def extract_data(app_dir: Path, kinds: list[str], sibling_apps_dir: Path | None 
                 )
             out.append("")
 
-    if "RM" in req:
+    if "RM" in req or "RM-FULL" in req:
         snmp_path = find_snmp_seed_path(app_dir)
         snmp = parse_snmp_seed(snmp_path) if snmp_path else None
         out.append("## RM — Register Map & SNMP OID Extract")
@@ -959,6 +991,22 @@ def extract_data(app_dir: Path, kinds: list[str], sibling_apps_dir: Path | None 
                 files_cell = ", ".join(f"`{f}`" for f in row["files"]) if row["files"] else "-"
                 out.append(f"| {row['number']} | {row['name']} | {files_cell} | {row['oid_count']} | {row['description']} |")
             out.append("")
+            if "RM-FULL" in req:
+                for fname, params in snmp["parameters"].items():
+                    if not isinstance(params, dict):
+                        continue
+                    out.append(f"### {fname} ({len(params)} OID)")
+                    out.append("| Full OID | CustomName | VarName | Topic MQTT | Access | Contoh Value |")
+                    out.append("|---|---|---|---|---|---|")
+                    for rel_oid, entry in params.items():
+                        full_oid = f"{snmp['sysOID']}.{rel_oid}.0"
+                        cname = entry.get("CustomName", "-")
+                        vname = entry.get("VarName", "-")
+                        topic = entry.get("Topic", "-")
+                        access = entry.get("Access", "-")
+                        val = str(entry.get("Value", "-")).replace("|", "\\|")
+                        out.append(f"| `{full_oid}` | `{cname}` | `{vname}` | `{topic}` | {access} | {val} |")
+                    out.append("")
 
     if "FM" in req:
         out.append("## FM — Feature Matrix Extract")
@@ -1001,6 +1049,23 @@ def extract_data(app_dir: Path, kinds: list[str], sibling_apps_dir: Path | None 
         if mqtt_cfg:
             out.append("### MQTT Config (`deploy/mqtt_config.json`)")
             out.append(f"```json\n{json.dumps(mqtt_cfg, indent=2)}\n```\n")
+        snmp_cfg = parse_snmp_seed(find_snmp_seed_path(app_dir)) if find_snmp_seed_path(app_dir) else None
+        if snmp_cfg:
+            out.append("### SNMP Agent Summary")
+            out.append(f"- `sysOID`: `{snmp_cfg['sysOID']}` | `oidStructure`: `{snmp_cfg['oidStructure']}` | Total OIDs: **{snmp_cfg['total_oids']}**\n")
+        devs_cfg = collect_installed_devices(app_dir)
+        if devs_cfg["primary"] or devs_cfg["unique_extra"]:
+            out.append("### Device Network & Bus Allocation")
+            out.append("| Name | Protocol | Address / Bus | MQTT Topic |")
+            out.append("|---|---|---|---|")
+            for item in devs_cfg["primary"] + devs_cfg["unique_extra"]:
+                prof = item.get("profile", {}) if isinstance(item, dict) else {}
+                ps = item.get("protocol_setting", {}) if isinstance(item, dict) else {}
+                addr = f"{ps.get('ip_address')}:{ps.get('port', 161)}" if ps.get("ip_address") else (
+                    f"addr={ps.get('address')} (bus={ps.get('device_bus', ps.get('port', '-'))})" if ps.get("address") is not None else "-"
+                )
+                out.append(f"| {prof.get('name', '-')} | {ps.get('protocol', '-')} | `{addr}` | `{prof.get('topic', '-')}` |")
+            out.append("")
 
     if "API" in req:
         out.append("## API — MQTT Topics & HTTP Routes Extract")
@@ -1062,6 +1127,11 @@ def main():
         out_dir = Path(args.out_dir).resolve()
         out_dir.mkdir(parents=True, exist_ok=True)
         (out_dir / "SOURCE_READINESS.md").write_text(md, encoding="utf-8")
+        sources_dir = out_dir / "sources"
+        sources_dir.mkdir(parents=True, exist_ok=True)
+        tpl_path = sources_dir / "HARDWARE_INPUT_TEMPLATE.md"
+        if not tpl_path.exists():
+            tpl_path.write_text(render_hardware_input_template(report), encoding="utf-8")
 
     if args.json:
         print(json.dumps(report, indent=2))

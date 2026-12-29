@@ -164,3 +164,10 @@ def test_validate_dir_fails_on_missing_empty_and_nested_bad_files_and_brochure_s
     _, md_body = mod.extract_first_h1(no_fm)
     content_md = mod._select_content_md(no_fm, md_body, show_cover=True, layout="brochure")
     assert "# PTU" not in content_md
+
+
+def test_inline_format_does_not_double_escape_query_ampersand(tmp_path):
+    mod = _load()
+    html_out = mod.inline_format("See [API](https://example.com/search?a=1&b=2)", tmp_path)
+    assert 'href="https://example.com/search?a=1&amp;b=2"' in html_out
+    assert "&amp;amp;" not in html_out

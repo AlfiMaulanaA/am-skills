@@ -159,3 +159,33 @@ def test_scanner_ignores_config_files_finds_nested_snmp_and_pcb_zip(tmp_path):
     assert report["summary"]["snmp_oid_count"] == 1
     assert by_code["PCB"]["status"] == "READY_AUTO"
     assert "| 1 | Power | `Power.json` | 1 | Power |" in mod.extract_data(app, ["RM"])
+
+
+def test_extract_rm_full_cfg_and_hardware_template_generation(tmp_path):
+    mod = _load()
+    app = _make_sample_app(tmp_path)
+    out_dir = tmp_path / "docms-out"
+    extra = out_dir / "sources"
+    extra.mkdir(parents=True)
+    (extra / "cabinet.step").write_text("ISO-10303-21;", encoding="utf-8")
+
+    # 1. RM-FULL emits individual OID rows
+    rm_full = mod.extract_data(app, ["RM-FULL"])
+    assert "`.1.3.6.1.4.1.10000.10.14.4.1.1.0`" in rm_full
+    assert "`Voltage`" in rm_full or "`V1`" in rm_full
+
+    # 2. Standalone CFG includes device IP/bus & SNMP sysOID summary
+    cfg_only = mod.extract_data(app, ["CFG"])
+    assert "10.9.1.112" in cfg_only or "MQTT_HOST" in cfg_only
+    assert ".1.3.6.1.4.1.10000" in cfg_only
+
+    # 3. DS row includes raw CAD warning when .step exists
+    report = mod.scan_sources(app, docms_product="Smart_Rack", variant="Customer", extra_sources_dir=extra)
+    ds_item = next(c for c in report["codes"] if c["code"] == "DS")
+    assert any("CAD" in m or "PNG" in m or "GLB" in m for m in ds_item["missing"])
+
+    # 4. Hardware input template generated cleanly
+    tpl = mod.render_hardware_input_template(report)
+    assert "Smart_Rack" in tpl
+    assert "Dimensions" in tpl or "Dimensi" in tpl
+    assert "Power" in tpl

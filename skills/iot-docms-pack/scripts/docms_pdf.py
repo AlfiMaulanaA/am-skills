@@ -308,7 +308,7 @@ def inline_format(text: str, base_dir: Path) -> str:
     escaped = re.sub(r"!\[([^\]]*)\]\(([^)]+)\)", _replace_img, escaped)
     escaped = re.sub(
         r"\[([^\]]+)\]\(([^)]+)\)",
-        lambda m: f'<a href="{html.escape(m.group(2).strip())}">{m.group(1)}</a>',
+        lambda m: f'<a href="{html.escape(html.unescape(m.group(2).strip()), quote=True)}">{m.group(1)}</a>',
         escaped,
     )
     escaped = re.sub(r"\*\*([^*]+)\*\*", r"<strong>\1</strong>", escaped)

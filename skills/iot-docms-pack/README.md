@@ -44,3 +44,8 @@ python3 scripts/docms_pdf.py --validate-dir docs/docms-smart-rack-customer
 # Package clean PDF (+ PCB ZIP) deliverables into a DocMS bulk-import ZIP
 python3 scripts/docms_pdf.py --package-zip docs/docms-smart-rack-customer.zip --source-dir docs/docms-smart-rack-customer
 ```
+
+### 3. Render 3D Hardware Models (`render_3d_preview.py`)
+```bash
+python3 scripts/render_3d_preview.py docs/docms-smart-rack-customer/sources/rack.glb docs/docms-smart-rack-customer/assets/rack-3d.png
+```
