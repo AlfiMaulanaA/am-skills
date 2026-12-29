@@ -12,6 +12,7 @@ EXPECTED_SKILLS = [
     "iot-product-device",
     "iot-product-video-demo",
     "software-video-demo",
+    "iot-docms-pack",
 ]
 
 
@@ -32,8 +33,9 @@ def test_plugin_manifests_exist_and_match():
     ]
     parsed = [json.loads(m.read_text(encoding="utf-8")) for m in manifests]
     assert parsed[0] == parsed[1] == parsed[2]
-    assert parsed[0]["version"] == "1.3.0"
+    assert parsed[0]["version"] == "1.4.0"
     assert "video" in parsed[0]["description"].lower()
+    assert "docms" in parsed[0]["description"].lower()
 
 
 def test_install_sh_copy_excludes_git_and_caches(tmp_path):
@@ -48,11 +50,15 @@ def test_install_sh_copy_excludes_git_and_caches(tmp_path):
 
 def test_install_sh_multi_agent_targets(tmp_path):
     env = {**os.environ, "HOME": str(tmp_path)}
-    subprocess.run(["bash", str(ROOT / "install.sh"), "--target", "agents"], env=env, check=True, capture_output=True)
-    subprocess.run(["bash", str(ROOT / "install.sh"), "--target", "claude"], env=env, check=True, capture_output=True)
+    subprocess.run(["bash", str(ROOT / "install.sh"), "--copy", "--target", "all"], env=env, check=True, capture_output=True)
     for skill in EXPECTED_SKILLS:
         assert (tmp_path / ".agents" / "skills" / skill / "SKILL.md").exists()
         assert (tmp_path / ".claude" / "skills" / skill / "SKILL.md").exists()
+        assert (tmp_path / ".cursor" / "skills" / skill / "SKILL.md").exists()
+        assert (tmp_path / ".gemini" / "skills" / skill / "SKILL.md").exists()
+        assert (tmp_path / ".config" / "opencode" / "skills" / skill / "SKILL.md").exists()
+        assert (tmp_path / ".gemini" / "config" / "plugins" / "am-skills" / "skills" / skill / "SKILL.md").exists()
+        assert not (tmp_path / ".agents" / "skills" / skill / "__pycache__").exists()
 
 
 def test_install_sh_check_reports_video_prereqs(tmp_path):
@@ -60,3 +66,12 @@ def test_install_sh_check_reports_video_prereqs(tmp_path):
     res = subprocess.run(["bash", str(ROOT / "install.sh"), "--check"], env=env, text=True, capture_output=True)
     assert "ffmpeg" in res.stdout
     assert "edge-tts" in res.stdout
+
+
+def test_iot_docms_pack_scripts_have_zero_cross_skill_imports():
+    for py_file in (ROOT / "skills" / "iot-docms-pack" / "scripts").glob("*.py"):
+        text = py_file.read_text(encoding="utf-8")
+        assert "dev-docs" not in text.split('"""', 2)[-1] or "md_to_pdf" not in text
+        assert "iot-product-device" not in text
+        assert "iot-product-protocol" not in text
+        assert "iot-product-manual" not in text
